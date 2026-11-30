@@ -49,6 +49,16 @@ async function staticHost() {
   return { server, url: "http://127.0.0.1:" + server.address().port };
 }
 
+const brandFamily = '"IBM Plex Mono", ui-monospace, monospace';
+const bodyFamily = '"IBM Plex Sans", system-ui, sans-serif';
+
+async function expectFontFamily(elements, family) {
+  const families = await elements.evaluateAll((nodes) => [
+    ...new Set(nodes.map((node) => getComputedStyle(node).fontFamily)),
+  ]);
+  assert.deepEqual(families, [family], elements.toString());
+}
+
 async function expectHomepageLogos(page) {
   const logos = page.locator(".wordmark img");
   assert.equal(await logos.count(), 2);
@@ -365,6 +375,10 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         .getByRole("button", { name: "Withdraw publication approval" })
         .click();
       await page.getByLabel("Target branch").fill("staging");
+      await expectFontFamily(
+        page.locator("p code").filter({ hasText: `bugsnitch/${id}` }),
+        brandFamily,
+      );
       await page
         .getByRole("button", { name: /Review.*(draft|approval)/i })
         .click();
@@ -608,6 +622,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       for (const width of [1440, 360]) {
         const page = await browser.newPage({
           viewport: { width, height: 900 },
+          hasTouch: width === 360,
           colorScheme: "dark",
           permissions: ["clipboard-read", "clipboard-write"],
         });
@@ -638,13 +653,28 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
               document.fonts.check('700 24px "IBM Plex Mono"'),
             ];
           }),
-          [
-            '"IBM Plex Mono", ui-monospace, monospace',
-            "700",
-            "light",
-            "#d40000",
-            true,
-          ],
+          [brandFamily, "700", "light", "#d40000", true],
+        );
+        assert.ok(
+          await page.evaluate(async () => {
+            const faces = await document.fonts.load('400 16px "IBM Plex Sans"');
+            return (
+              faces.length > 0 &&
+              faces.every((face) => face.status === "loaded")
+            );
+          }),
+        );
+        await expectFontFamily(
+          page.locator(
+            ".hero-description, .run-narrative > p, .invite-result div span, .factory-grid p, .start-layout p, .footer-identity p",
+          ),
+          bodyFamily,
+        );
+        await expectFontFamily(
+          page.locator(
+            "h1, h2, h3, button, .button, .stage-number, pre, code, .issue-ref, .evidence-caption, .approval-note, .footer-meta",
+          ),
+          brandFamily,
         );
         const favicon = await page
           .locator('link[rel="icon"][type="image/svg+xml"]')
@@ -720,92 +750,129 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         const showcase = page.getByRole("region", {
           name: "Inside a factory run",
         });
-        assert.equal(await showcase.locator("video").count(), 0);
-        assert.equal(await showcase.getByRole("button").count(), 0);
-        const progress = showcase.getByRole("list", {
-          name: "Factory run progress",
-        });
-        const activeStep = progress.locator('[aria-current="step"]');
-        const expectStep = (name) =>
-          activeStep.and(progress.getByText(name, { exact: true })).waitFor();
-        await page.waitForFunction(
-          () =>
-            Math.abs(
-              document
-                .querySelector(".walkthrough-viewport")
-                .getBoundingClientRect().top,
-            ) < 2,
-        );
-        await expectStep("Plan");
+        const progress = showcase.locator(".run-progress");
+        const stage = (name) =>
+          progress.getByRole("button", { name, exact: true });
+        const expectStep = async (name, id) => {
+          const current = stage(name).and(
+            progress.locator('[aria-current="step"]'),
+          );
+          await current.waitFor();
+          assert.equal(await current.getAttribute("aria-controls"), id);
+          const article = showcase.getByRole("article");
+          assert.equal(await article.count(), 1);
+          assert.equal(await article.getAttribute("id"), id);
+          const art = article.locator('img[alt=""]');
+          await art.evaluate((image) => image.decode());
+          const [image, heading] = await Promise.all([
+            art.boundingBox(),
+            article.getByRole("heading").boundingBox(),
+          ]);
+          if (width === 360) {
+            assert.ok(image.y + image.height <= heading.y);
+          } else {
+            assert.ok(image.x >= heading.x + heading.width);
+          }
+        };
+
+        await expectStep("Plan", "invite-failure");
+        const controls = progress.getByRole("button");
+        assert.equal(await controls.count(), 4);
+        assert.equal(await showcase.getByRole("button").count(), 4);
+        for (const control of await controls.all()) {
+          const target = await control.boundingBox();
+          assert.ok(target.width >= 44 && target.height >= 44);
+        }
         await showcase.getByText("Invite expired", { exact: true }).waitFor();
 
-        const track = showcase.locator(".walkthrough[data-pinned]");
-        await track.waitFor();
-        const panel = track.locator(".walkthrough-viewport");
-        const runway = track.locator(".walkthrough-runway");
-        const panelBounds = await panel.boundingBox();
-        assert.ok(Math.abs(panelBounds.y) < 2);
-        assert.ok(panelBounds.height >= 899);
-        assert.equal(await showcase.getByRole("article").count(), 1);
-
-        const stepDistance = Math.round(
-          (await runway.boundingBox()).height / 4,
-        );
-        const shortScroll = Math.round(stepDistance / 3);
-        const transform = await showcase
-          .locator("#invite-failure .run-evidence")
-          .evaluate((element) => getComputedStyle(element).transform);
-        await page.mouse.move(width / 2, 400);
-        await page.mouse.wheel(0, shortScroll);
-        await page.waitForFunction((initial) => {
-          const art = document.querySelector("#invite-failure .run-evidence");
-          return getComputedStyle(art).transform !== initial;
-        }, transform);
-        assert.equal(await activeStep.textContent(), "Plan");
-        const toTransition = Math.round(stepDistance * 0.81) - shortScroll;
-        await page.mouse.wheel(0, toTransition);
-        await page.waitForFunction(() => {
-          const offset = (id) =>
-            parseFloat(
-              document
-                .getElementById(id)
-                .style.getPropertyValue("--slide-offset"),
-            );
-          return offset("invite-failure") < 0 && offset("invite-runner") < 100;
+        const spacing = await page.evaluate(() => {
+          const bounds = (selector) =>
+            document.querySelector(selector).getBoundingClientRect();
+          const slides = document.querySelector(".walkthrough-scenes");
+          const timeline = document.querySelector(".run-progress");
+          return {
+            before: bounds("#showcase-title").top - bounds(".hero").bottom,
+            after: bounds("#workflow-title").top - bounds(".run-record").bottom,
+            timelineFollowsSlides: Boolean(
+              slides.compareDocumentPosition(timeline) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+            timelineGap:
+              timeline.getBoundingClientRect().top -
+              slides.getBoundingClientRect().bottom,
+          };
         });
-        await page.mouse.wheel(0, stepDistance - toTransition);
-        await expectStep("Build");
-        assert.ok(Math.abs((await panel.boundingBox()).y) < 2);
-        await showcase.getByText("Invite bug reproduced").waitFor();
-        await page.mouse.wheel(0, -(shortScroll + stepDistance));
-        await expectStep("Plan");
-
-        await page.mouse.wheel(0, Math.round(stepDistance * 2.1));
-        await expectStep("Approve");
-        await showcase
-          .getByText("+ expiresAt = issuedAt + ttlMs", { exact: true })
-          .waitFor();
-        await page.mouse.wheel(0, stepDistance);
-        await expectStep("Verify");
-        await showcase.getByText("Invite accepted", { exact: true }).waitFor();
-
-        await page.mouse.wheel(0, stepDistance * 2);
-        await page.waitForFunction(
-          () =>
-            document.querySelector("#workflow").getBoundingClientRect().top <
-            innerHeight,
+        assert.ok(spacing.timelineFollowsSlides && spacing.timelineGap >= -1);
+        assert.ok(
+          spacing.before >= 0 && spacing.before <= 64,
+          `Tour entry gap: ${spacing.before}px`,
         );
-        if (width === 360) {
-          await page.emulateMedia({ reducedMotion: "reduce" });
-          await showcase.getByRole("article").nth(3).waitFor();
-          assert.equal(
-            await showcase
-              .locator(".run-evidence")
-              .first()
-              .evaluate((element) => getComputedStyle(element).transform),
-            "none",
+        assert.ok(
+          spacing.after >= 0 && spacing.after <= 100,
+          `Tour exit gap: ${spacing.after}px`,
+        );
+
+        const pageY = await page.evaluate(() => scrollY);
+        if (width === 360) await stage("Build").tap();
+        else await stage("Build").click();
+        await expectStep("Build", "invite-runner");
+        await stage("Approve").click();
+        await expectStep("Approve", "invite-review");
+        await page.keyboard.press("ArrowRight");
+        await expectStep("Verify", "invite-verify");
+        await showcase.getByText("Invite accepted", { exact: true }).waitFor();
+        for (const [key, name, id] of [
+          ["ArrowRight", "Plan", "invite-failure"],
+          ["ArrowLeft", "Verify", "invite-verify"],
+          ["Home", "Plan", "invite-failure"],
+          ["End", "Verify", "invite-verify"],
+        ]) {
+          await page.keyboard.press(key);
+          await expectStep(name, id);
+          assert.ok(
+            await stage(name).evaluate((button) => button.matches(":focus")),
           );
         }
+
+        await stage("Verify").click();
+        await expectStep("Verify", "invite-verify");
+        assert.equal(await page.evaluate(() => scrollY), pageY);
+        await stage("Plan").click();
+        await expectStep("Plan", "invite-failure");
+        await showcase.getByRole("article").hover();
+        const beforeScroll = await page.evaluate(() => scrollY);
+        await page.mouse.wheel(0, 350);
+        await page.waitForFunction(
+          (previousY) => scrollY > previousY + 100,
+          beforeScroll,
+        );
+        await expectStep("Plan", "invite-failure");
+        const workflowHeading = await page
+          .locator("#workflow-title")
+          .boundingBox();
+        assert.ok(
+          workflowHeading.y + workflowHeading.height > 0 &&
+            workflowHeading.y < page.viewportSize().height,
+        );
+
+        await hero.getByRole("link", { name: "See a factory run" }).click();
+        const skip = showcase.getByRole("link", {
+          name: "Skip the factory run",
+        });
+        await skip.focus();
+        for (const control of await controls.all()) {
+          await page.keyboard.press("Tab");
+          assert.ok(
+            await control.evaluate((button) => button.matches(":focus")),
+          );
+        }
+        await skip.focus();
+        await page.keyboard.press("Enter");
+        assert.equal(new URL(page.url()).hash, "#workflow");
+        assert.equal(
+          await page.locator(":focus").getAttribute("id"),
+          "workflow",
+        );
 
         const workflow = page.getByRole("region", {
           name: "How the factory runs",
@@ -840,6 +907,11 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
           .getByRole("heading", { name: "Overview", exact: true })
           .waitFor();
         assert.equal(new URL(page.url()).pathname, "/app/");
+        await expectFontFamily(page.locator(".page-head p"), bodyFamily);
+        await expectFontFamily(
+          page.locator("h1, h2, h3, button, input, select, textarea"),
+          brandFamily,
+        );
         assert.equal(
           await page.locator("html").getAttribute("data-theme"),
           "light",
@@ -856,6 +928,146 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
           .first()
           .waitFor();
         assert.equal(new URL(page.url()).hash, "#/plans?project=p1");
+      }
+    },
+  );
+  await t.test(
+    "the factory run loops and holds its place for pointer and keyboard users",
+    async (t) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "no-preference",
+      });
+      t.after(() => page.close());
+      await page.clock.install({ time: "2026-01-01T00:00:00Z" });
+      await page.goto(origin + "/#quickstart");
+      const tour = page.getByRole("region", { name: "Inside a factory run" });
+      const button = (name) => tour.getByRole("button", { name, exact: true });
+      const connectorScales = () =>
+        tour.locator(".run-progress li:not(:last-child)").evaluateAll((items) =>
+          items.map((item) => {
+            const fill = getComputedStyle(item, "::after");
+            return new DOMMatrixReadOnly(fill.transform).a;
+          }),
+        );
+      const expectCurrent = async (name) => {
+        const selected = button(name);
+        assert.equal(await selected.getAttribute("aria-current"), "step");
+        assert.equal(
+          await tour.getByRole("article").getAttribute("id"),
+          await selected.getAttribute("aria-controls"),
+        );
+      };
+
+      await expectCurrent("Plan");
+      await page.clock.pauseAt("2026-01-01T00:01:00Z");
+      await expectCurrent("Plan");
+      const record = tour.locator(".run-record");
+      const playing = tour.locator(".walkthrough[data-playing]");
+      await record.evaluate((card) => card.scrollIntoView({ block: "center" }));
+      await playing.waitFor();
+      const numbers = tour.locator(
+        '.run-progress button .stage-number[aria-hidden="true"]:visible',
+      );
+      assert.deepEqual(await numbers.allInnerTexts(), ["1", "2", "3", "4"]);
+      await page.clock.runFor(3000);
+      await record.hover();
+      const held = await connectorScales();
+      assert.ok(held[0] > 0 && held[0] < 1);
+      assert.deepEqual(held.slice(1), [0, 0]);
+      await page.clock.runFor(8500);
+      assert.deepEqual(await connectorScales(), held);
+      await expectCurrent("Plan");
+      await page.mouse.move(1, 1);
+      await playing.waitFor();
+      await page.clock.runFor(3000);
+      const [resumed] = await connectorScales();
+      assert.ok(resumed > held[0] && resumed < 1);
+      await expectCurrent("Plan");
+      await page.clock.runFor(1250);
+      await expectCurrent("Build");
+
+      await record.hover();
+      const animations = await tour.getByRole("article").evaluate((stage) =>
+        stage
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation instanceof CSSAnimation)
+          .map((animation) => animation.playState),
+      );
+      assert.ok(
+        animations.includes("paused") && !animations.includes("running"),
+      );
+      await button("Verify").click();
+      assert.deepEqual(await connectorScales(), [1, 1, 1]);
+      const selectedArt = tour
+        .getByRole("article")
+        .locator(".run-illustration img");
+      assert.equal(
+        await selectedArt.evaluate((image) => getComputedStyle(image).opacity),
+        "1",
+      );
+      await page.clock.runFor(8500);
+      await expectCurrent("Verify");
+      await page.mouse.move(1, 1);
+      assert.ok(
+        await button("Verify").evaluate((step) => step.matches(":focus")),
+      );
+      await playing.waitFor();
+      await page.clock.runFor(7250);
+      await expectCurrent("Plan");
+
+      const skip = tour.getByRole("link", { name: "Skip the factory run" });
+      await skip.focus();
+      await page.keyboard.press("Tab");
+      assert.ok(
+        await button("Plan").evaluate((step) => step.matches(":focus")),
+      );
+      await page.clock.runFor(8500);
+      await expectCurrent("Plan");
+      await page.keyboard.press("Shift+Tab");
+      assert.ok(await skip.evaluate((link) => link.matches(":focus")));
+      await playing.waitFor();
+      for (const name of ["Build", "Approve", "Verify", "Plan"]) {
+        await page.clock.runFor(7050);
+        await expectCurrent(name);
+      }
+    },
+  );
+  await t.test(
+    "all four factory stages are readable in the static layout",
+    async (t) => {
+      for (const options of [
+        { javaScriptEnabled: false },
+        { viewport: { width: 700, height: 400 } },
+        { reducedMotion: "reduce" },
+      ]) {
+        const page = await browser.newPage({
+          viewport: { width: 360, height: 800 },
+          ...options,
+        });
+        t.after(() => page.close());
+        await page.goto(origin + "/#showcase");
+        const showcase = page.getByRole("region", {
+          name: "Inside a factory run",
+        });
+        const scenes = showcase.getByRole("article");
+        assert.deepEqual(
+          await scenes.evaluateAll((articles) => articles.map(({ id }) => id)),
+          ["invite-failure", "invite-runner", "invite-review", "invite-verify"],
+        );
+        let previousBottom = 0;
+        for (const scene of await scenes.all()) {
+          const box = await scene.boundingBox();
+          assert.ok(box.height > 0 && box.y >= previousBottom - 1);
+          previousBottom = box.y + box.height;
+        }
+        assert.equal(await showcase.locator("article[inert]").count(), 0);
+        assert.equal(await showcase.getByRole("button").count(), 0);
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
       }
     },
   );

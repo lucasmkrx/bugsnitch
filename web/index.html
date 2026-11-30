@@ -153,18 +153,17 @@
             <div class="frame walkthrough-content">
               <header class="showcase-heading">
                 <h2 id="showcase-title">Inside a factory run</h2>
-                <p class="run-scroll-hint">
-                  Scroll through the run <span aria-hidden="true">↓</span>
-                </p>
               </header>
               <a class="run-skip" href="#workflow">Skip the factory run</a>
               <div class="run-record">
-                <div class="run-record-header">
-                  <p>New invites expire immediately</p>
-                  <span>Sample issue #184</span>
-                </div>
-
-                <div class="walkthrough-scenes">
+                <header class="run-record-header">
+                  <div class="run-issue">
+                    <span class="issue-ref">Sample issue <b>#184</b></span>
+                    <p>New invites expire immediately</p>
+                  </div>
+                  <span class="run-hover-hint">Hover to pause</span>
+                </header>
+                <div class="walkthrough-scenes" id="factory-run-scenes">
                   <article
                     id="invite-failure"
                     class="walkthrough-scene"
@@ -173,19 +172,30 @@
                     <div class="run-narrative">
                       <h3 id="invite-failure-title">Plan the fix</h3>
                       <p>
-                        The team approves a plan for the GitHub issue. The goal
-                        is simple. A valid invite should open the workspace.
+                        The team approves a plan to fix the expiration check. A
+                        fresh invite should open the workspace.
                       </p>
-                    </div>
-                    <div class="run-evidence invitation">
-                      <span class="evidence-caption">Original behavior</span>
-                      <div class="invite-result">
-                        <span class="invite-symbol" aria-hidden="true">!</span>
-                        <div>
-                          <strong>Invite expired</strong>
-                          <p>The invite was just sent.</p>
+                      <div class="run-evidence">
+                        <p class="evidence-caption">Original behavior</p>
+                        <div class="invite-result">
+                          <span class="invite-symbol" aria-hidden="true"
+                            >!</span
+                          >
+                          <div>
+                            <strong>Invite expired</strong>
+                            <span>The invite was just sent.</span>
+                          </div>
                         </div>
                       </div>
+                    </div>
+                    <div class="run-illustration">
+                      <img
+                        src="/src/home/illustrations/plan.jpg"
+                        width="724"
+                        height="543"
+                        alt=""
+                        loading="lazy"
+                      />
                     </div>
                   </article>
 
@@ -197,19 +207,28 @@
                     <div class="run-narrative">
                       <h3 id="invite-runner-title">Build and test locally</h3>
                       <p>
-                        A coding agent on the team’s Mac reproduces the bug and
+                        On the team’s Mac, a coding agent reproduces the bug and
                         fixes the time calculation in an isolated Git worktree.
                       </p>
+                      <div class="run-evidence">
+                        <p class="evidence-caption">
+                          Local runner <code>issue-184</code>
+                        </p>
+                        <ul class="run-events" role="list">
+                          <li>Invite bug reproduced</li>
+                          <li>Expiration calculation fixed</li>
+                          <li class="passed">New test passed</li>
+                        </ul>
+                      </div>
                     </div>
-                    <div class="run-evidence">
-                      <span class="evidence-caption"
-                        >Local runner <code>issue-184</code></span
-                      >
-                      <ul class="run-events" role="list">
-                        <li>Invite bug reproduced</li>
-                        <li>Expiration calculation fixed</li>
-                        <li class="passed">New test passed</li>
-                      </ul>
+                    <div class="run-illustration">
+                      <img
+                        src="/src/home/illustrations/build.jpg"
+                        width="724"
+                        height="543"
+                        alt=""
+                        loading="lazy"
+                      />
                     </div>
                   </article>
 
@@ -221,22 +240,31 @@
                     <div class="run-narrative">
                       <h3 id="invite-review-title">Approve what ships</h3>
                       <p>
-                        An independent reviewer checks the fix and its test
-                        result. The workspace owner approves that revision for
-                        release.
+                        An independent reviewer checks the fix and its test. The
+                        workspace owner signs off on the revision that will
+                        ship.
                       </p>
-                    </div>
-                    <div class="run-evidence">
-                      <span class="evidence-caption"
-                        >Change in <code>session.ts</code></span
-                      >
-                      <div class="run-diff">
-                        <code>− expiresAt = issuedAt + ttlSeconds</code>
-                        <code>+ expiresAt = issuedAt + ttlMs</code>
+                      <div class="run-evidence">
+                        <p class="evidence-caption">
+                          Reviewed change <code>session.ts</code>
+                        </p>
+                        <div class="run-diff">
+                          <code>− expiresAt = issuedAt + ttlSeconds</code>
+                          <code>+ expiresAt = issuedAt + ttlMs</code>
+                        </div>
+                        <p class="approval-note">
+                          <span aria-hidden="true">✓</span> Owner approved
+                        </p>
                       </div>
-                      <p class="approval-note">
-                        <span aria-hidden="true">✓</span> Owner approved
-                      </p>
+                    </div>
+                    <div class="run-illustration">
+                      <img
+                        src="/src/home/illustrations/approve.jpg"
+                        width="724"
+                        height="543"
+                        alt=""
+                        loading="lazy"
+                      />
                     </div>
                   </article>
 
@@ -248,40 +276,68 @@
                     <div class="run-narrative">
                       <h3 id="invite-verify-title">Verify the release</h3>
                       <p>
-                        After deployment, a browser opens a new invite.
-                        Bugsnitch records the passing check against the build
-                        that served it.
+                        After deployment, Bugsnitch opens a fresh invite in a
+                        browser and records the result against the build that
+                        served it.
                       </p>
-                    </div>
-                    <div class="run-evidence invitation verified">
-                      <span class="evidence-caption"
-                        >Production build <code>7c2c9a</code></span
-                      >
-                      <div class="invite-result">
-                        <span class="invite-symbol" aria-hidden="true">✓</span>
-                        <div>
-                          <strong>Invite accepted</strong>
-                          <p>The live browser check passed.</p>
+                      <div class="run-evidence">
+                        <p class="evidence-caption">
+                          Production build <code>7c2c9a</code>
+                        </p>
+                        <div class="invite-result verified">
+                          <span class="invite-symbol" aria-hidden="true"
+                            >✓</span
+                          >
+                          <div>
+                            <strong>Invite accepted</strong>
+                            <span>The live browser check passed.</span>
+                          </div>
                         </div>
                       </div>
                     </div>
+                    <div class="run-illustration">
+                      <img
+                        src="/src/home/illustrations/verify.jpg"
+                        width="724"
+                        height="543"
+                        alt=""
+                        loading="lazy"
+                      />
+                    </div>
                   </article>
                 </div>
-
-                <ol
-                  class="run-progress"
-                  aria-label="Factory run progress"
-                  role="list"
-                >
-                  <li aria-current="step">Plan</li>
-                  <li>Build</li>
-                  <li>Approve</li>
-                  <li>Verify</li>
-                </ol>
+                <nav class="run-timeline" aria-label="Factory run stages">
+                  <ol class="run-progress" role="list">
+                    <li>
+                      <button type="button" aria-controls="invite-failure">
+                        <span class="stage-number" aria-hidden="true">1</span>
+                        Plan
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" aria-controls="invite-runner">
+                        <span class="stage-number" aria-hidden="true">2</span>
+                        Build
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" aria-controls="invite-review">
+                        <span class="stage-number" aria-hidden="true">3</span>
+                        Approve
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" aria-controls="invite-verify">
+                        <span class="stage-number" aria-hidden="true">4</span>
+                        Verify
+                      </button>
+                    </li>
+                  </ol>
+                </nav>
+                <p class="run-announcement visually-hidden" role="status"></p>
               </div>
             </div>
           </div>
-          <div class="walkthrough-runway" aria-hidden="true"></div>
         </div>
       </section>
 

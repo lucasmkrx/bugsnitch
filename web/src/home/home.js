@@ -5,89 +5,148 @@ if (location.hash.startsWith("#/")) {
 }
 
 const walkthrough = document.querySelector(".walkthrough");
-const viewport = walkthrough.querySelector(".walkthrough-viewport");
-const steps = [...walkthrough.querySelectorAll(".run-progress li")];
-const scenes = [...walkthrough.querySelectorAll(".walkthrough-scene")];
-const canPin = matchMedia(
+const record = walkthrough.querySelector(".run-record");
+const announcement = walkthrough.querySelector(".run-announcement");
+const timeline = record.querySelector(".run-progress");
+const steps = [...timeline.querySelectorAll("button")];
+const scenes = [...record.querySelectorAll(".walkthrough-scene")];
+const canShowDeck = matchMedia(
   "(min-height: 520px) and (prefers-reduced-motion: no-preference)",
 );
-const clamp = (value) => Math.max(0, Math.min(1, value));
-let isPinned;
-let current = -1;
+const stageDuration = 7000;
+let current = 0;
+let elapsed = 0;
+let hovering =
+  matchMedia("(any-hover: hover)").matches && record.matches(":hover");
+let keyboardInput = true;
+let inView = false;
 let frame;
+let lastTick;
 
-function measureTrack() {
-  return {
-    offset: walkthrough.getBoundingClientRect().top,
-    distance: walkthrough.offsetHeight - viewport.offsetHeight,
-  };
-}
-
-function setCurrent(index) {
-  if (current === index) return;
-  current = index;
-  for (const [stepIndex, step] of steps.entries()) {
-    const active = stepIndex === current;
-    scenes[stepIndex].inert = isPinned && !active;
-    if (active) step.setAttribute("aria-current", "step");
+function renderStage() {
+  for (const [index, step] of steps.entries()) {
+    const active = index === current;
+    const scene = scenes[index];
+    scene.inert = canShowDeck.matches && !active;
+    if (scene.inert) scene.setAttribute("aria-hidden", "true");
+    else scene.removeAttribute("aria-hidden");
+    if (canShowDeck.matches && active)
+      step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
   }
+  timeline.style.setProperty("--stage-progress", elapsed / stageDuration);
 }
 
-function update() {
-  frame = undefined;
-  if (!isPinned) return;
-  const { offset, distance } = measureTrack();
-  const progress = clamp(-offset / Math.max(distance, 1));
-  const position = progress * steps.length;
-  const index = Math.min(Math.floor(position), steps.length - 1);
-  const sceneProgress = position - index;
-  const slideStart = 0.68;
-  const phase =
-    index < steps.length - 1
-      ? clamp((sceneProgress - slideStart) / (1 - slideStart))
-      : 0;
-  // Ease the handoff as a function of scroll, including when scrolling back.
-  const slide = phase * phase * (3 - 2 * phase);
-  setCurrent(index + Number(slide >= 0.5));
-  viewport.style.setProperty("--scroll-progress", progress);
+function wrap(index) {
+  return (index + scenes.length) % scenes.length;
+}
 
-  for (const [sceneIndex, scene] of scenes.entries()) {
-    const outgoing = sceneIndex === index;
-    const entering = sceneIndex === index + 1 && slide > 0;
-    const localProgress = outgoing ? clamp(sceneProgress / slideStart) : 0;
-    const x = outgoing ? -slide : 1 - slide;
-    scene.style.setProperty("--slide-offset", `${x * 100}%`);
-    scene.style.setProperty(
-      "--scene-visibility",
-      outgoing || entering ? "visible" : "hidden",
-    );
-    scene.style.setProperty("--scene-shift", `${7 - localProgress * 14}px`);
-    scene.style.setProperty("--scene-zoom", 1 + localProgress * 0.012);
-    scene.style.setProperty("--scene-progress", localProgress);
+function tick(now) {
+  elapsed += Math.max(0, now - lastTick);
+  lastTick = now;
+  if (elapsed >= stageDuration) {
+    current = wrap(current + 1);
+    elapsed = 0;
+    walkthrough.removeAttribute("data-manual");
+    renderStage();
+  } else {
+    timeline.style.setProperty("--stage-progress", elapsed / stageDuration);
+  }
+  frame = requestAnimationFrame(tick);
+}
+
+function syncPlayback() {
+  const focused = keyboardInput && record.contains(document.activeElement);
+  const playing =
+    canShowDeck.matches && inView && !document.hidden && !hovering && !focused;
+  walkthrough.toggleAttribute("data-playing", playing);
+  if (playing && frame === undefined) {
+    walkthrough.setAttribute("data-presented", "");
+    lastTick = performance.now();
+    frame = requestAnimationFrame(tick);
+  } else if (!playing && frame !== undefined) {
+    cancelAnimationFrame(frame);
+    frame = undefined;
   }
 }
 
-function scheduleUpdate() {
-  if (frame === undefined) frame = requestAnimationFrame(update);
+function selectStage(index) {
+  current = index;
+  elapsed = 0;
+  lastTick = performance.now();
+  walkthrough.setAttribute("data-manual", "");
+  walkthrough.setAttribute("data-presented", "");
+  renderStage();
+  if (announcement) {
+    const title = scenes[index].querySelector("h3").textContent;
+    announcement.textContent = `Stage ${index + 1} of ${scenes.length}. ${title}.`;
+  }
 }
 
-function layout() {
-  walkthrough.toggleAttribute("data-pinned", canPin.matches);
-  isPinned = canPin.matches && viewport.offsetHeight <= innerHeight + 1;
-  walkthrough.toggleAttribute("data-pinned", isPinned);
-  current = -1;
-  if (!isPinned) setCurrent(0);
-  scheduleUpdate();
+record.addEventListener("pointerenter", (event) => {
+  if (
+    event.pointerType === "mouse" ||
+    (event.pointerType === "pen" && event.buttons === 0)
+  ) {
+    hovering = true;
+    syncPlayback();
+  }
+});
+function leaveHover(event) {
+  if (event.pointerType === "touch") return;
+  hovering = false;
+  syncPlayback();
+}
+record.addEventListener("pointerleave", leaveHover);
+record.addEventListener("pointercancel", leaveHover);
+
+// A mouse or touch click may leave its button focused after the pointer leaves.
+function setKeyboardInput(keyboard) {
+  if (keyboardInput === keyboard) return;
+  keyboardInput = keyboard;
+  syncPlayback();
+}
+document.addEventListener("pointerdown", () => setKeyboardInput(false), true);
+document.addEventListener("keydown", () => setKeyboardInput(true), true);
+record.addEventListener("focusin", syncPlayback);
+record.addEventListener("focusout", () => queueMicrotask(syncPlayback));
+
+steps.forEach((step, index) => {
+  step.addEventListener("click", () => selectStage(index));
+});
+record.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const focusedStep = steps.indexOf(event.target);
+  const index = focusedStep >= 0 ? focusedStep : current;
+  const destinations = {
+    ArrowLeft: wrap(index - 1),
+    ArrowRight: wrap(index + 1),
+    Home: 0,
+    End: steps.length - 1,
+  };
+  if (!Object.hasOwn(destinations, event.key)) return;
+  event.preventDefault();
+  const target = destinations[event.key];
+  steps[target].focus({ preventScroll: true });
+  selectStage(target);
+});
+
+function updateMode() {
+  walkthrough.toggleAttribute("data-deck", canShowDeck.matches);
+  renderStage();
+  syncPlayback();
 }
 
-walkthrough.style.setProperty("--step-count", steps.length);
-canPin.addEventListener("change", layout);
-window.addEventListener("scroll", scheduleUpdate, { passive: true });
-window.addEventListener("resize", layout);
-window.addEventListener("pageshow", layout);
-layout();
-document.fonts.ready.then(layout);
+new IntersectionObserver(
+  (entries) => {
+    inView = entries.at(-1).intersectionRatio >= 0.5;
+    syncPlayback();
+  },
+  { threshold: 0.5 },
+).observe(record);
+document.addEventListener("visibilitychange", syncPlayback);
+canShowDeck.addEventListener("change", updateMode);
+updateMode();
 
 const copyButton = document.querySelector(".copy-button");
 const command = document.querySelector("#checkout-command");

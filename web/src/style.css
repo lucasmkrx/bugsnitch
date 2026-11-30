@@ -1,5 +1,4 @@
 :root {
-  font-family: var(--brand-font);
   font-size: 14px;
   line-height: 1.5;
   color-scheme: light;
@@ -53,6 +52,14 @@ h3,
 p {
   margin: 0;
 }
+p,
+.row-txt small,
+.notice,
+.alert,
+.feedback,
+.demo-banner {
+  font-family: var(--body-font);
+}
 h1 {
   font-size: clamp(30px, 3.5vw, 48px);
   line-height: 1.12;
@@ -74,6 +81,7 @@ input,
 select,
 textarea {
   font: inherit;
+  font-family: var(--brand-font);
   color: inherit;
 }
 button {

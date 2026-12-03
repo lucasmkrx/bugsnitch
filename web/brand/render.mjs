@@ -105,11 +105,11 @@ try {
     `<style>
       @font-face {font-family:Plex; src:url(${dataURL("font/woff2", bold)}); font-weight:700}
       body {background:#faf9f6; color:#201e1d}
-      main {height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:32px}
-      h1 {margin:0; font:700 76px/1.1 Plex,monospace}
+      main {height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:31px}
+      h1 {margin:0; font:700 140px/1.1 Plex,monospace}
      </style>
      <main>
-       ${scaled(Buffer.from(icon), 256, 223)}
+       ${scaled(Buffer.from(icon), 346, 301)}
        <h1>Bugsnitch</h1>
      </main>`,
   );

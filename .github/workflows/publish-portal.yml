@@ -2,7 +2,7 @@ name: Publish portal image
 
 on:
   push:
-    branches: [codex/portal-release]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

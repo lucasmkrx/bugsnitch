@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+.guide-nav {
+  grid-template-columns: 1fr auto;
+}
+
+.guide {
+  max-width: 760px;
+  padding-block: clamp(40px, 6vw, 88px);
+}
+
+.guide h1 {
+  font-size: clamp(30px, 5.2vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.guide h2 {
+  font-size: clamp(20px, 3vw, 26px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.guide section {
+  margin-top: clamp(26px, 4vw, 44px);
+  padding-top: clamp(22px, 3vw, 32px);
+  border-top: 1px solid var(--line);
+}
+
+.guide p {
+  margin-top: 12px;
+  color: var(--muted);
+  font: 400 18px/1.65 var(--body-font);
+}
+
+.guide .guide-intro {
+  margin-top: 20px;
+  font-size: clamp(19px, 2.4vw, 23px);
+}
+
+.guide code {
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+.guide a:not(.button) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 32px;
+  font: 600 16px/1.45 var(--body-font);
+}

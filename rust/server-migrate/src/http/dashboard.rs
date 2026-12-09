@@ -119,16 +119,16 @@ impl Dashboard {
             return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response();
         }
         let asset = self.0.get(path.as_ref()).or_else(|| {
-            if path.rsplit('/').next().unwrap_or("").contains('.') {
-                None
-            } else {
-                let homepage = self.0.get("/index.html");
-                if path == "/" {
-                    homepage
+            let directory = path.trim_end_matches('/');
+            self.0.get(&format!("{directory}/index.html")).or_else(|| {
+                if path.rsplit('/').next().unwrap_or("").contains('.') {
+                    None
                 } else {
-                    self.0.get("/app/index.html").or(homepage)
+                    self.0
+                        .get("/app/index.html")
+                        .or_else(|| self.0.get("/index.html"))
                 }
-            }
+            })
         });
         match asset {
             Some(asset) => asset.serve(headers, method == Method::HEAD),
@@ -321,11 +321,18 @@ mod tests {
         fs::write(root.path().join("index.html"), "homepage").unwrap();
         fs::create_dir(root.path().join("app")).unwrap();
         fs::write(root.path().join("app/index.html"), "dashboard").unwrap();
+        fs::create_dir(root.path().join("github-issue-automation")).unwrap();
+        fs::write(
+            root.path().join("github-issue-automation/index.html"),
+            "public guide",
+        )
+        .unwrap();
         let bundle = Dashboard::load(root.path());
         for (path, expected) in [
             ("/", "homepage"),
             ("/app", "dashboard"),
             ("/app/", "dashboard"),
+            ("/github-issue-automation/", "public guide"),
         ] {
             let response = request(&bundle, Method::GET, path, &[]);
             assert_eq!(response.status(), StatusCode::OK);

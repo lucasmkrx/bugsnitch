@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Automate GitHub Issues with Local AI Coding Agents | Bugsnitch
+    </title>
+    <meta
+      name="description"
+      content="Set up a local coding agent to turn approved GitHub issues into reviewed pull requests. Configure a runner, define validation, and approve the fix before it ships."
+    />
+    <link
+      rel="canonical"
+      href="https://bugsnitch.com/github-issue-automation/"
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/home/home.css" />
+    <link rel="stylesheet" href="/src/home/guide.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="frame nav-bar guide-nav">
+        <a class="wordmark" href="/" aria-label="Bugsnitch home">
+          <img src="/brand/bugsnitch-logo.svg" alt="" width="48" height="42" />
+          Bugsnitch
+        </a>
+        <a class="button outline nav-action" href="/app/"
+          >Workspace <span aria-hidden="true">→</span></a
+        >
+      </div>
+    </header>
+    <main class="frame guide" id="content">
+      <article>
+        <h1>Automate GitHub issues with local AI coding agents</h1>
+        <p class="guide-intro">
+          Bugsnitch takes an approved GitHub issue through implementation,
+          validation, and pull request review. Your paired machine runs the
+          coding agent in a Git worktree, and your team approves the revision
+          that can ship.
+        </p>
+
+        <section aria-labelledby="connect">
+          <h2 id="connect">Connect the repository and pair a runner</h2>
+          <p>
+            Register a workspace project with its GitHub
+            <code>owner/repository</code>. In <strong>Devices</strong>, generate
+            a pairing code, assign the project to your Mac, and register a local
+            checkout whose GitHub origin matches the project. Use
+            <code>project-add</code> on the runner to configure the permitted
+            edit scope and the validation command for that checkout.
+          </p>
+          <p>
+            For Codex, sign in on the runner and use
+            <code>bin/bugsnitch doctor</code> to check the runtime. Bugsnitch
+            also supports Claude for configured stages using a locally supplied
+            API key. The checkout, model credentials, and full execution logs
+            stay on the runner. The runner sends context for the current stage
+            directly to the configured model provider.
+          </p>
+        </section>
+
+        <section aria-labelledby="approve">
+          <h2 id="approve">Approve a plan and define how to test the fix</h2>
+          <p>
+            Start with an issue from the connected GitHub Project. Review the
+            proposed acceptance criteria, prerequisites, verification steps, and
+            effort estimate before approving execution. For a bug such as free
+            shipping failing at exactly $50, the plan should cover the $50
+            boundary and an order below it. The runner makes the change in an
+            isolated worktree and runs validation against the candidate
+            revision.
+          </p>
+        </section>
+
+        <section aria-labelledby="review">
+          <h2 id="review">
+            Review the candidate and open a draft pull request
+          </h2>
+          <p>
+            A separate reviewer checks the change and its validation evidence.
+            After the owner authorizes publication for that candidate and
+            target, the originating device can use <code>local-ship</code> to
+            push the reviewed branch and open a draft pull request with local
+            GitHub credentials. Check the current commit, target branch,
+            required checks, and approvals before sign-off. A changed pull
+            request revision needs fresh approval.
+          </p>
+          <p>
+            After merge, record the target environment and build. For a
+            monitored incident,
+            <a href="/deployment-verification/"
+              >verify the fix on the deployed build</a
+            >
+            by repeating the original user action against that deployment.
+          </p>
+        </section>
+
+        <nav class="guide-links" aria-label="GitHub issue automation resources">
+          <a
+            class="button primary"
+            href="https://github.com/lucasmkrx/bugsnitch#connect-a-macos-runner"
+            >Set up a macOS runner <span aria-hidden="true">↗</span></a
+          >
+          <a
+            href="https://github.com/lucasmkrx/bugsnitch/blob/main/examples/checkout/README.md"
+            >Run the checkout example locally
+            <span aria-hidden="true">↗</span></a
+          >
+        </nav>
+      </article>
+    </main>
+  </body>
+</html>

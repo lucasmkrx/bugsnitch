@@ -2,6 +2,7 @@
 """Verify the public homepage, discovery files, and read-only demo."""
 
 import json
+import re
 import sys
 import time
 from urllib.request import urlopen
@@ -9,6 +10,10 @@ from xml.etree import ElementTree
 
 
 CANONICAL = "https://bugsnitch.com/"
+GUIDES = {
+    "/github-issue-automation/": "GitHub Issues with Local AI Coding Agents",
+    "/deployment-verification/": "Verify a Bug Fix After Deployment",
+}
 
 
 def fetch(origin, path):
@@ -26,8 +31,20 @@ def verify(origin):
         raise ValueError("robots.txt does not reference the sitemap")
     sitemap = ElementTree.fromstring(fetch(origin, "/sitemap.xml"))
     locations = [item.text for item in sitemap.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
-    if locations != [CANONICAL]:
-        raise ValueError("The sitemap must list the canonical homepage")
+    expected = [CANONICAL, *(CANONICAL.rstrip("/") + path for path in GUIDES)]
+    if locations != expected:
+        raise ValueError("The sitemap must list the canonical homepage and guides")
+    for path, title in GUIDES.items():
+        if f'href="{path}"' not in home:
+            raise ValueError(f"The homepage does not link to {path}")
+        guide = fetch(origin, path).decode()
+        canonicals = re.findall(r'<link\s+rel="canonical"\s+href="([^"]+)"', guide)
+        if (
+            title not in guide
+            or canonicals != [CANONICAL.rstrip("/") + path]
+            or '<meta name="robots" content="noindex"' in guide
+        ):
+            raise ValueError(f"{path} has incorrect discovery metadata")
     for path in ("/llms.txt", "/llms-full.txt"):
         if not fetch(origin, path).startswith(b"# Bugsnitch"):
             raise ValueError(f"{path} does not contain the Bugsnitch guide")
@@ -48,5 +65,5 @@ if __name__ == "__main__":
                 sys.exit(str(error))
             time.sleep(5)
         else:
-            print(f"Verified homepage, sitemap, robots.txt, LLM guides, and read-only demo on {sys.argv[1]}")
+            print(f"Verified homepage, public guides, discovery files, and read-only demo on {sys.argv[1]}")
             break

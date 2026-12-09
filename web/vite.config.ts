@@ -6,6 +6,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         homepage: fileURLToPath(new URL("./index.html", import.meta.url)),
+        issueAutomation: fileURLToPath(
+          new URL("./github-issue-automation/index.html", import.meta.url),
+        ),
+        deploymentVerification: fileURLToPath(
+          new URL("./deployment-verification/index.html", import.meta.url),
+        ),
         workspace: fileURLToPath(new URL("./app/index.html", import.meta.url)),
       },
     },

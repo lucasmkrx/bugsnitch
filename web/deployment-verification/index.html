@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Verify a Bug Fix After Deployment | Bugsnitch</title>
+    <meta
+      name="description"
+      content="Verify that a bug fix works on the build your users receive. Match a GitHub deployment to the serving build and run a fresh behavior check in the target environment."
+    />
+    <link
+      rel="canonical"
+      href="https://bugsnitch.com/deployment-verification/"
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/home/home.css" />
+    <link rel="stylesheet" href="/src/home/guide.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="frame nav-bar guide-nav">
+        <a class="wordmark" href="/" aria-label="Bugsnitch home">
+          <img src="/brand/bugsnitch-logo.svg" alt="" width="48" height="42" />
+          Bugsnitch
+        </a>
+        <a class="button outline nav-action" href="/app/"
+          >Workspace <span aria-hidden="true">→</span></a
+        >
+      </div>
+    </header>
+    <main class="frame guide" id="content">
+      <article>
+        <h1>How to verify a bug fix after deployment</h1>
+        <p class="guide-intro">
+          A passing pull request check tells you how the candidate behaved
+          before release. Deployment verification checks whether the affected
+          behavior works on the build actually serving the target environment.
+        </p>
+
+        <section aria-labelledby="identify">
+          <h2 id="identify">
+            Identify the fix, environment, and serving build
+          </h2>
+          <p>
+            Start with the incident and its validated fix. After deploy, record
+            the target environment, the commit, and the immutable build
+            identifier. When using Bugsnitch’s GitHub deployment monitor, create
+            a GitHub deployment for every activation and include the artifact
+            digest. A small manifest served by the application should identify
+            the build, commit, and deployment so the check can verify what
+            instance it reached.
+          </p>
+        </section>
+
+        <section aria-labelledby="check">
+          <h2 id="check">Repeat the action that originally failed</h2>
+          <p>
+            Use a trusted browser or API check against the environment that
+            received the fix. If fresh workspace invitations expired
+            immediately, generate a fresh invite and check that the deployed
+            application accepts it. Read the serving manifest before and after
+            the check so a rollout during the test cannot mix evidence from
+            different deployments.
+          </p>
+          <p>
+            In Bugsnitch, open the incident’s
+            <strong>Environment verification</strong> panel to inspect the
+            outcome and supporting evidence. A connected GitHub monitor
+            associates the deployment event and independent check with that
+            environment. Policies can also require a minimum observation window
+            and a count of real exposures to the affected behavior.
+          </p>
+        </section>
+
+        <section aria-labelledby="redeploy">
+          <h2 id="redeploy">Run a fresh check after a redeploy or rollback</h2>
+          <p>
+            Tie the result to the deployment ID as well as the artifact digest.
+            Redeploying identical bytes creates a new activation, so its verdict
+            needs a fresh observation. Missing or mismatched evidence leaves
+            verification unresolved. A failed behavior check on the current
+            deployment can hold a monitored rollout until the team reviews the
+            failure.
+          </p>
+          <p>
+            For the preceding steps, see how Bugsnitch
+            <a href="/github-issue-automation/"
+              >turns an approved GitHub issue into a reviewed pull request</a
+            >.
+          </p>
+        </section>
+
+        <nav class="guide-links" aria-label="Deployment verification resources">
+          <a
+            class="button primary"
+            href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/PROVIDERS.md#github-deployment-monitor"
+            >Set up a deployment monitor <span aria-hidden="true">↗</span></a
+          >
+          <a
+            href="https://github.com/lucasmkrx/bugsnitch/blob/main/examples/checkout/README.md"
+            >Try the checkout verification example
+            <span aria-hidden="true">↗</span></a
+          >
+        </nav>
+      </article>
+    </main>
+  </body>
+</html>

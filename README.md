@@ -68,6 +68,8 @@ Use **Settings → Workspace capacity** to limit concurrent work and model turns
 
 ## Documentation
 
+In the [Bugsnitch engineering case study](https://lucasgmarques.com/projects/bugsnitch), Lucas Marques walks through the checkout demo, from the first failing test to verification of the deployed fix.
+
 | For | Start here |
 | --- | --- |
 | Using the workspace | [Product overview](docs/PRODUCT.md) · [Dashboard](docs/DASHBOARD.md) · [Local runner](docs/RUNNER.md) |

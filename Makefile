@@ -66,7 +66,7 @@ factory-tests:
 	python3 -B scripts/test_production_health.py
 	python3 -B scripts/test_incident_driver.py
 	python3 -B deploy/test_portal_rollout.py
-	node --test web/tests/checkout-oracle.test.mjs
+	node --test web/tests/checkout-oracle.test.mjs web/tests/portal-route.test.mjs
 
 factory-acceptance: checkout-deps
 	$(TEST_HELPERS) sh scripts/checkout-acceptance factory "$(FACTORY_OUTPUT)"

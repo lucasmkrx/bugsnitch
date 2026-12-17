@@ -67,13 +67,54 @@ def fields(doc, names):
     require(isinstance(doc, dict) and set(doc) == set(names.split()), "unexpected or missing fields")
 
 
+def serving_image(p, key):
+    """Cloud Run resolves a signed OCI index to its Linux/amd64 manifest."""
+    image = p[key]
+    if p.get("version") != 2 or key not in p["indexes"]:
+        return image
+    raw = p["indexes"][key]
+    require(isinstance(raw, str) and 0 < len(raw) <= 24576, "invalid index bytes")
+    prefix, digest_hex = image.split("@sha256:")
+    require(hashlib.sha256(raw.encode("utf-8")).hexdigest() == digest_hex, "index digest mismatch")
+    index = json.loads(raw, object_pairs_hook=unique)
+    require(
+        isinstance(index, dict)
+        and index.get("schemaVersion") == 2
+        and index.get("mediaType") == "application/vnd.oci.image.index.v1+json"
+        and isinstance(index.get("manifests"), list),
+        "unsupported image index",
+    )
+    matches = []
+    for item in index["manifests"]:
+        require(isinstance(item, dict) and isinstance(item.get("platform"), dict), "missing platform")
+        platform = item["platform"]
+        if platform.get("os") == "linux" and platform.get("architecture") == "amd64":
+            matches.append(item)
+    require(len(matches) == 1, "expected exactly one Linux amd64 image")
+    target = matches[0]
+    require(
+        target["mediaType"] == "application/vnd.oci.image.manifest.v1+json"
+        and number(target["size"], 1)
+        and re.fullmatch("sha256:" + HEX, target["digest"]),
+        "invalid platform descriptor",
+    )
+    return prefix + "@" + target["digest"]
+
+
 def validate_plan(p):
+    require(isinstance(p, dict) and number(p.get("version"), 1, 2), "wrong plan version")
+    extra = " indexes" if p["version"] == 2 else ""
     fields(
         p,
         "version service serviceUid revisionUid baselineUid revisionTag baselineTag controlOrigin observerKeySha256 candidate monitor deployment status revision image baseline priorImage startGeneration "
-        "canary minSamples windowSeconds maxErrorBps maxIncreaseBps expiresAt rollbackCompatible",
+        "canary minSamples windowSeconds maxErrorBps maxIncreaseBps expiresAt rollbackCompatible" + extra,
     )
-    require(p["service"] == SERVICE and number(p["version"], 1, 1), "wrong service or plan version")
+    require(p["service"] == SERVICE, "wrong service")
+    if extra:
+        require(
+            isinstance(p["indexes"], dict) and set() < set(p["indexes"]) <= {"image", "priorImage"},
+            "unrecognized index binding",
+        )
     require(
         re.fullmatch(HEX, p["observerKeySha256"])
         and re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", p["controlOrigin"])
@@ -93,6 +134,10 @@ def validate_plan(p):
             "expected pinned portal revisions and image digests",
         )
     require(p["revision"] != p["baseline"] and p["image"] != p["priorImage"], "no distinct control")
+    require(
+        serving_image(p, "image").split("@")[1] != serving_image(p, "priorImage").split("@")[1],
+        "identical resolved images",
+    )
     uids = [p[k] for k in ("serviceUid", "revisionUid", "baselineUid")]
     require(
         all(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", uid) for uid in uids) and len(set(uids)) == 3,
@@ -294,7 +339,10 @@ def verify_service(p, s, revisions):
         and s["terminalCondition"]["state"] == "CONDITION_SUCCEEDED",
         "service is changing or unhealthy",
     )
-    for name, image in [(p["revision"], p["image"]), (p["baseline"], p["priorImage"])]:
+    for name, image in [
+        (p["revision"], serving_image(p, "image")),
+        (p["baseline"], serving_image(p, "priorImage")),
+    ]:
         r = revisions[name]
         require(
             r["name"] == SERVICE + "/revisions/" + name

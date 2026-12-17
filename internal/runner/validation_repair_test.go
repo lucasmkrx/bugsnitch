@@ -49,6 +49,55 @@ func repairProject(t *testing.T) (Project, Issue) {
 	return p, issue
 }
 
+func TestBehaviorEvidenceRequiresRegisteredReceipt(t *testing.T) {
+	p, issue := repairProject(t)
+	candidate := strings.Repeat("b", 40)
+	a := Attempt{Project: p, Issue: issue, Summary: Summary{Workspace: p.Workspace, Repository: p.Repository,
+		BaseSHA: strings.Repeat("a", 40), CandidateSHA: candidate}}
+	check := func(code int, err error) Artifact {
+		return Artifact{Phase: "validate", Command: p.Config.Validate, CandidateSHA: candidate, ValidationSandbox: "isolated",
+			ExitCode: &code, PublicValidation: p.Config.ValidationRepair.evidence(candidate, &code, err)}
+	}
+	for _, f := range []Artifact{check(0, nil), check(40, errPublicMismatch)} {
+		a.add(f)
+		e := a.Evidence[len(a.Evidence)-1]
+		if e.BehaviorOutcome != f.PublicValidation.Outcome || e.BehaviorChecks != 1 ||
+			strings.Contains(encoded(e), "label.fixed") || strings.Contains(encoded(e), "example.txt") ||
+			strings.Contains(encoded(e), p.Config.Validate[0]) {
+			t.Fatal("incorrect receipt projection", e)
+		}
+	}
+	for name, corrupt := range map[string]func(*Artifact){
+		"missing receipt":     func(f *Artifact) { f.PublicValidation = nil },
+		"phase":               func(f *Artifact) { f.Phase = "review" },
+		"command":             func(f *Artifact) { f.Command = []string{"other"} },
+		"sandbox":             func(f *Artifact) { f.ValidationSandbox = "" },
+		"exit":                func(f *Artifact) { *f.ExitCode = 1 },
+		"candidate":           func(f *Artifact) { f.PublicValidation.CandidateSHA = a.BaseSHA },
+		"registry":            func(f *Artifact) { f.PublicValidation.RegistrySHA256 = "" },
+		"validator":           func(f *Artifact) { f.PublicValidation.ValidatorSHA256 = "" },
+		"passed checks":       func(f *Artifact) { f.PublicValidation.Passed = []string{"different"} },
+		"failure fingerprint": func(f *Artifact) { *f = check(40, errPublicMismatch); f.PublicValidation.Fingerprint = "" },
+	} {
+		f := check(0, nil)
+		corrupt(&f)
+		if result, count := a.behaviorEvidence(f); result != "" || count != 0 {
+			t.Errorf("accepted invalid %s", name)
+		}
+	}
+	a.Project.Path += "-unregistered"
+	if result, count := a.behaviorEvidence(check(0, nil)); result != "" || count != 0 {
+		t.Fatal("accepted stale registration")
+	}
+	a.Project = p
+	if err := os.WriteFile(p.Config.Validate[0], []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if result, count := a.behaviorEvidence(check(0, nil)); result != "" || count != 0 {
+		t.Fatal("accepted changed validator")
+	}
+}
+
 // Exercise the real journal, worktree, commits, sandbox and supervisor. Only the
 // issue provider, authority and model adapters are deterministic test doubles.
 func runRepair(t *testing.T, mode string) (Attempt, int, error) {
@@ -152,6 +201,16 @@ func TestValidationRepairRehearsal(t *testing.T) {
 		t.Fatal(a.Summary, turns, err)
 	}
 	first, confirm, passed := a.Artifacts[2], a.Artifacts[3], a.Artifacts[5]
+	summaries, err := Summaries()
+	if err != nil || len(summaries) != 1 || len(summaries[0].Evidence) != len(a.Artifacts) {
+		t.Fatal("missing journaled stages", err)
+	}
+	for i, stage := range summaries[0].Evidence {
+		expected := map[int]string{2: "behavior_mismatch", 3: "behavior_mismatch", 5: "passed"}[i]
+		if stage.BehaviorOutcome != expected || (expected != "" && stage.BehaviorChecks != 1) || (expected == "" && stage.BehaviorChecks != 0) {
+			t.Fatal("invalid journaled check summary", stage)
+		}
+	}
 	if a.Repair.FirstValidation != first.ID || a.Repair.Confirmation != confirm.ID || first.ID == confirm.ID ||
 		first.CandidateSHA != confirm.CandidateSHA || first.CandidateSHA == passed.CandidateSHA || passed.CandidateSHA != a.CandidateSHA ||
 		first.PublicValidation.Fingerprint == "" || first.PublicValidation.Fingerprint != confirm.PublicValidation.Fingerprint ||

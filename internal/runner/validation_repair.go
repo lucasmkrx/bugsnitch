@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -174,6 +175,27 @@ func (p *ValidationRepair) passed(f Artifact) bool {
 	return f.ValidationSandbox == "isolated" && v != nil && expected != nil && expected.Outcome == "passed" &&
 		v.Version == expected.Version && v.Outcome == expected.Outcome && v.ValidatorSHA256 == expected.ValidatorSHA256 &&
 		v.CandidateSHA == f.CandidateSHA && v.RegistrySHA256 == expected.RegistrySHA256 && slices.Equal(v.Passed, expected.Passed)
+}
+
+// Project a verified receipt once, while its registration and validator are
+// still available. Sync never needs the check names, paths or diagnostics.
+func (a *Attempt) behaviorEvidence(f Artifact) (string, int) {
+	c := a.Project.Config
+	p, v := c.ValidationRepair, f.PublicValidation
+	if v == nil || p == nil || !c.AutoCorrect || len(p.Checks) < 1 || len(p.Checks) > 32 ||
+		f.Phase != "validate" || f.ValidationSandbox != "isolated" || !slices.Equal(f.Command, c.Validate) ||
+		f.CandidateSHA != a.CandidateSHA || !stewardOID.MatchString(f.CandidateSHA) || f.CandidateSHA == a.BaseSHA ||
+		len(f.ChangedFiles) != 0 || len(f.Findings) != 0 {
+		return "", 0
+	}
+	var err error
+	if v.Outcome == "behavior_mismatch" {
+		err = errPublicMismatch
+	}
+	if !reflect.DeepEqual(v, p.evidence(f.CandidateSHA, f.ExitCode, err)) || a.checkRepairSubject() != nil {
+		return "", 0
+	}
+	return v.Outcome, len(p.Checks)
 }
 
 func (a *Attempt) authorizeRepair(ctx context.Context) error {

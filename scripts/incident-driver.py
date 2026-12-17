@@ -134,6 +134,7 @@ class Trial:
         self.args, self.folder, self.job = args, folder, job
         self.repo, self.clone = Path.cwd(), folder / "clone"
         self.start = clock()
+        self.failed_checks = []
         self.receipt = dict(schema=1, status="failed", reason="invalid_job", base=None,
                             candidate=None, attempt=None, turns=0, reviews=0, models=[],
                             unmeteredTurns=0, costUsd=None, costBasis=None, evidence=[])
@@ -172,13 +173,16 @@ class Trial:
 
     def cli(self, operation, *args):
         code, data = self.guarded([str(self.binary), operation, *args], self.clone)
-        if operation == "local-start" and re.fullmatch("[0-9a-f]{32}", data.get("id", "")):
+        if operation in ("local-start", "local-retry") and re.fullmatch("[0-9a-f]{32}", data.get("id", "")):
             self.receipt["attempt"] = data["id"]
         if operation == "local-continue":
             phases = [item["phase"] for item in data.get("evidence", [])]
             self.receipt["reviews"] = phases.count("review")
             if self.limit == 7:
                 self.receipt["corrections"] = max(0, phases.count("implement") - 1)
+            if (code == 1 and "behaviorSha256" in self.job and data.get("reasonCode") == "task_failed"
+                    and data.get("state") == "failed" and data.get("phase") == "validate"):
+                return data
         if code and data.get("reasonCode") in ("provider_rate_limited", "provider_unavailable",
                                                "model_unavailable", "sign_in_required", "allowance_exhausted"):
             self.receipt["reason"] = data["reasonCode"]
@@ -237,7 +241,21 @@ class Trial:
                       validate=self.validation, validationTimeoutSeconds=min(timeout, 20))
         if self.limit == 7:
             config.update(autoCorrect=True, reviewCorrectionLimit=1)
-        if "validate" in job:
+        if "behaviorSha256" in job:
+            self.receipt["reason"] = "behavior_preflight"
+            bundle = self.repo.parent / "behavior.json"
+            require(self.limit == 7 and "validate" not in job and self.files == ["repair.py"])
+            require(not bundle.is_symlink() and bundle.is_file() and bundle.stat().st_size <= 8 << 20)
+            require(digest(bundle) == job["behaviorSha256"])
+            # Use a private copy outside the writable candidate repository.
+            sealed = self.folder / "behavior.json"
+            shutil.copyfile(bundle, sealed)
+            self.validation = [validation_python(), "-I", "-S", "-B", str(SCRIPT.with_name("incident-behavior.py")),
+                               str(sealed), job["behaviorSha256"]]
+            require(self.guarded(self.validation, self.clone)[0] == 40)
+            config.update(validate=self.validation, validationTimeoutSeconds=min(timeout, 30))
+            self.receipt.update(validation="isolated-behavior", behaviorSha256=job["behaviorSha256"])
+        elif "validate" in job:
             self.validation = job["validate"]
             require(isinstance(self.validation, list) and self.validation and Path(self.validation[0]).is_absolute())
             validator = Path(self.validation[0]).resolve(strict=True)
@@ -247,11 +265,16 @@ class Trial:
         else:
             self.receipt["reason"] = "syntax_preflight"
             require(self.guarded(self.validation, self.clone)[0] == 0)
-        self.receipt.update(reason="registration", validation="isolated-command" if "validate" in job else "isolated-syntax")
-        (self.folder / "config.json").write_text(json.dumps(config))
+        self.receipt["reason"] = "registration"
+        self.receipt.setdefault("validation", "isolated-command" if "validate" in job else "isolated-syntax")
         self.env.update({key: os.environ[key] for key in ("HOME", "USER", "CODEX_HOME", "XDG_RUNTIME_DIR") if key in os.environ})
         self.env.update(PATH=str(bridge) + os.pathsep + os.defpath,
                         BUGSNITCH_HOME=str(self.folder / "runner"), BUGSNITCH_GITHUB_AUTH="gh")
+        self.register(config)
+
+    def register(self, config):
+        self.config = config
+        (self.folder / "config.json").write_text(json.dumps(config))
         self.cli("project-add", "--workspace", "personal", "--repository", REPOSITORY, "--path",
                  str(self.clone), "--config", str(self.folder / "config.json"))
 
@@ -259,7 +282,7 @@ class Trial:
         args = ["--rates", str(self.args.rates.resolve(strict=True))] if self.args.rates else []
         usage = self.cli("local-usage", "--id", self.receipt["attempt"], *args)
         require(usage["attemptId"] == self.receipt["attempt"])
-        models = []
+        models = list(self.previous_usage) if self.failed_checks and self.receipt["attempt"] != self.failed_checks[0]["attempt"] else []
         for row in usage["models"]:
             require(row["model"] == self.model)
             models.append({key: row[key] for key in ("model", "meteredTurns", "inputTokens",
@@ -298,6 +321,9 @@ class Trial:
         require(all(re.fullmatch("[a-f0-9]{64}", item["id"]) for item in artifacts))
         require(len({item["id"] for item in artifacts}) == len(artifacts))
         turns = [item for item in artifacts if item["Phase"] != "validate"]
+        if self.failed_checks:
+            require(attempt["PreviousAttempt"] == self.failed_checks[0]["attempt"])
+            turns = self.previous_turns + turns
         require(len({item["Thread"] for item in turns}) == len(turns) == self.receipt["turns"] <= self.limit)
         require(all(item["Thread"] and item["Turn"] and item["Model"] == self.model for item in turns))
         require(len(artifacts) >= 4 and artifacts[0]["Phase"] == "plan")
@@ -315,7 +341,7 @@ class Trial:
             require(current[0]["reviewCorrectionOf"] == prior[-1]["id"])
             self.receipt["rejectedCandidate"] = rejected
         self.check_round(current, candidate, rejected=False)
-        require(self.receipt["reviews"] == len(turns) - 2 - corrections)
+        require(self.receipt["reviews"] == len(turns) - 2 - corrections - 2 * len(self.failed_checks))
         self.receipt["evidence"] = [item["id"] for item in artifacts]
         return candidate
 
@@ -334,6 +360,48 @@ class Trial:
         self.git(self.repo, "fetch", "--no-write-fetch-head", "--no-tags", str(self.clone), candidate)
         self.git(self.repo, "update-ref", "--no-deref", RESULT_REF, candidate, "0" * 40)
 
+    def behavioral_retry(self, summary):
+        """A reproducible first validation mismatch permits one fresh attempt.
+
+        No failed candidate, process output, or private test enters the prompt.
+        Both attempts share one wall clock, account and permit directory.
+        """
+        row = self.receipt
+        require("behaviorSha256" in self.job and not self.failed_checks and row["turns"] == 2)
+        first = self.cli("local-show", "--id", row["attempt"])
+        require(first["id"] == summary["id"] == row["attempt"] and first["baseSha"] == self.base)
+        require(first["state"] == "failed" and first["phase"] == "validate"
+                and first["version"] == summary["version"] and first["reasonCode"] == "task_failed")
+        artifacts = first["Artifacts"]
+        require([a["Phase"] for a in artifacts] == ["plan", "implement", "validate"])
+        check = artifacts[-1]
+        code = check["ExitCode"]
+        require(code in (40, 41) and check["Command"] == self.validation
+                and first["Message"] == f"validation exited {code}")
+        head = first["candidateSha"]
+        require(re.fullmatch("[a-f0-9]{40}", head) and head == summary["candidateSha"] != self.base)
+        require(all(a["CandidateSHA"] == head for a in artifacts[1:]))
+        require(self.git(self.clone, "rev-list", "--parents", "-n1", head) == head + " " + self.base)
+        self.previous_turns = artifacts[:2]
+        self.usage()
+        self.previous_usage = row["models"]
+        failure = "public_mismatch" if code == 40 else "invalid_interface"
+        self.failed_checks.append(dict(attempt=row["attempt"], candidate=head, reason=failure,
+                                       evidence=[a["id"] for a in artifacts]))
+        row["validationRetry"] = self.failed_checks[0]
+        # The replacement gets two independent reviews, but cannot also
+        # spend a second correction. Keep every other setting identical.
+        self.register(dict(self.config, autoCorrect=False, reviewCorrectionLimit=0))
+        plan = self.cli("local-retry", "--id", first["id"], "--issue", str(self.folder / "selection.json"),
+                        "--reason", failure)
+        require(plan["state"] == "waiting" and plan["reasonCode"] == "plan_review_required"
+                and plan["phase"] == "implement" and plan["baseSha"] == self.base
+                and plan["id"] == row["attempt"] != first["id"])
+        feedback = ("The public behavior check failed twice. Trace the supplied example on the original code."
+                    if code == 40 else "The first edit violated the declared interface. Check signatures and scope.")
+        return self.cli("local-continue", "--id", plan["id"], "--version", str(plan["version"]),
+                        "--feedback", feedback)
+
     def run(self):
         row = self.receipt
         try:
@@ -345,6 +413,13 @@ class Trial:
             row["reason"] = "implementation_or_validation"
             summary = self.cli("local-continue", "--id", row["attempt"], "--version", str(plan["version"]))
             row["turns"] = len(list(self.folder.glob("permit-*")))
+            if summary["state"] == "failed":
+                row["reason"] = "behavior_validation"
+                if row["turns"] == 2:
+                    summary = self.behavioral_retry(summary)
+                    row["turns"] = len(list(self.folder.glob("permit-*")))
+                if summary["state"] == "failed":
+                    return
             if summary["state"] == "waiting":
                 row.update(status="held", reason="review_correction" if summary.get("reasonCode") == "review_correction" else "waiting")
                 return

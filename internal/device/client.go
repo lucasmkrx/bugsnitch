@@ -294,11 +294,17 @@ func syncOnce(ctx context.Context) error {
 			}
 			var evidence []protocol.StageEvidence
 			for _, e := range a.Evidence {
-				var duration *int64
+				stage := protocol.StageEvidence{Phase: e.Phase, CandidateSHA: e.CandidateSHA, ChangedFiles: e.ChangedFiles, ExitCode: e.ExitCode, ImportantFindings: e.ImportantFindings, MinorFindings: e.MinorFindings}
 				if assigned.StageTimings {
-					duration = e.DurationMS
+					stage.DurationMS = e.DurationMS
 				}
-				evidence = append(evidence, protocol.StageEvidence{DurationMS: duration, Phase: e.Phase, CandidateSHA: e.CandidateSHA, ChangedFiles: e.ChangedFiles, ExitCode: e.ExitCode, ImportantFindings: e.ImportantFindings, MinorFindings: e.MinorFindings})
+				if assigned.BehaviorEvidence && e.Phase == "validate" && e.CandidateSHA != "" && e.ExitCode != nil &&
+					e.BehaviorChecks >= 1 && e.BehaviorChecks <= 32 &&
+					(e.BehaviorOutcome == "passed" && *e.ExitCode == 0 ||
+						e.BehaviorOutcome == "behavior_mismatch" && *e.ExitCode >= 40 && *e.ExitCode < 40+e.BehaviorChecks) {
+					stage.BehaviorOutcome, stage.BehaviorChecks = e.BehaviorOutcome, e.BehaviorChecks
+				}
+				evidence = append(evidence, stage)
 			}
 			reports = append(reports, protocol.Attempt{ReasonCode: reason, IssueUpdatedAt: a.IssueUpdatedAt, Evidence: evidence, ID: a.ID, ProjectID: pr.ID, IssueNumber: a.IssueNumber, BaseSHA: a.BaseSHA, CandidateSHA: a.CandidateSHA, Phase: a.Phase, State: a.State, Version: a.Version})
 		}

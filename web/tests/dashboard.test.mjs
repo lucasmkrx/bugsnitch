@@ -1389,6 +1389,131 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         5,
       );
       assert.equal(await history.getByRole("button").count(), 0);
+      assert.equal(await page.locator(".behavior-evidence").count(), 0);
+    },
+  );
+  await t.test(
+    "registered behavior evidence follows validation and stays distinct from review",
+    async (t) => {
+      const page = await browser.newPage({
+        viewport: { width: 320, height: 800 },
+      });
+      t.after(() => page.close());
+      const state = fixture();
+      const first = "a".repeat(40),
+        second = "b".repeat(40);
+      const stage = (candidateSha, phase, fields = {}) => ({
+        candidateSha,
+        phase,
+        changedFiles: phase === "implement" ? 1 : 0,
+        importantFindings: 0,
+        minorFindings: 0,
+        ...fields,
+      });
+      const mismatch = {
+        behaviorOutcome: "behavior_mismatch",
+        behaviorChecks: 3,
+        exitCode: 42,
+      };
+      const passed = {
+        behaviorOutcome: "passed",
+        behaviorChecks: 3,
+        exitCode: 0,
+      };
+      const attempt = {
+        id: "d".repeat(32),
+        projectId: project.id,
+        machine: "Builder",
+        repository: project.repository,
+        issueNumber: 12,
+        phase: "review",
+        state: "running",
+        version: 10,
+        baseSha: "f".repeat(40),
+        candidateSha: second,
+        updatedAt: state.updatedAt,
+        connection: "connected",
+        evidence: [
+          stage(first, "implement"),
+          stage(first, "validate", mismatch),
+          stage(second, "implement"),
+          stage(second, "validate", passed),
+          stage(second, "review", { importantFindings: 1 }),
+        ],
+      };
+      state.attempts = [attempt];
+      await page.route("**/api/v1/state", (route) =>
+        route.fulfill({ json: state }),
+      );
+      await page.goto(url + "/#/work?project=p1&id=" + attempt.id);
+      const history = page.getByRole("region", { name: "Correction history" });
+      const rows = history.getByRole("listitem");
+      const details = page.locator("details summary .behavior-evidence");
+      await rows.first().getByText("Behavior mismatch").waitFor();
+      await rows
+        .first()
+        .getByText("3 registered checks · Reported by runner")
+        .waitFor();
+      assert.doesNotMatch(await rows.first().innerText(), /failed|passed/i);
+      await rows.last().getByText("3 behavior checks passed").waitFor();
+      await rows.last().getByText("1 important finding").waitFor();
+      assert.doesNotMatch(
+        await history.innerText(),
+        /approved|ready|deployed/i,
+      );
+      assert.equal(await details.count(), 2);
+      assert.match(await details.first().innerText(), /Behavior mismatch/);
+      assert.match(
+        await details.last().innerText(),
+        /3 behavior checks passed/,
+      );
+      assert.equal(await page.getByText(/Reported by runner/).count(), 4);
+      assert.equal(await history.getByRole("button").count(), 0);
+      for (const width of [320, 375, 768, 1440]) {
+        await page.setViewportSize({ width, height: 850 });
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+        assert.equal(
+          await history.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          true,
+        );
+      }
+
+      // Generic validation supersedes the previous result only in history.
+      attempt.evidence.push(stage(second, "validate", { exitCode: 0 }));
+      attempt.version++;
+      await page.reload();
+      await rows.last().getByText("Validation exit 0 · 0 reviews").waitFor();
+      assert.doesNotMatch(
+        await rows.last().innerText(),
+        /behavior|reported by runner/i,
+      );
+      assert.equal(await details.count(), 2);
+      attempt.evidence = [
+        stage(first, "implement"),
+        stage(first, "validate", { exitCode: 0 }),
+        stage(first, "validate", { exitCode: 40 }),
+        stage(first, "validate", { ...mismatch, exitCode: 43 }),
+        stage(first, "validate", { ...mismatch, exitCode: 0 }),
+        stage(first, "validate", { ...passed, exitCode: 1 }),
+        stage(first, "validate", { ...passed, behaviorChecks: 0 }),
+        stage(first, "validate", { ...passed, behaviorChecks: 33 }),
+        stage(first, "validate", { ...passed, behaviorChecks: 1.5 }),
+        stage("", "validate", passed),
+        stage(first, "review", passed),
+        stage(second, "implement"),
+        stage(second, "validate", {
+          behaviorOutcome: "passed",
+          behaviorChecks: 1,
+        }),
+      ];
+      attempt.version++;
+      await page.reload();
+      await page.getByRole("heading", { name: "Execution evidence" }).waitFor();
+      assert.equal(await page.locator(".behavior-evidence").count(), 0);
+      assert.equal(await history.count(), 0);
     },
   );
   await t.test(

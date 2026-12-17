@@ -120,6 +120,9 @@ jobs:
           (cd bin/packages && shasum -a 256 "$archive" > "$archive.sha256")
           package_dir=$(mktemp -d)
           tar -xzf "bin/packages/$archive" -C "$package_dir"
+          for tool in incident-driver incident-batch pilot-corpus incident-audit; do
+            python3 -I -B "$package_dir/scripts/$tool.py" --help >/dev/null
+          done
           BUGSNITCH_HOME="$package_dir/profile" "$package_dir/bugsnitch" local-list
           BUGSNITCH_JOURNAL_HELPER="$package_dir/bugsnitch-runner-journal" go test -count=1 ./internal/runner
           "$package_dir/runner-service" install "$package_dir/bugsnitch"

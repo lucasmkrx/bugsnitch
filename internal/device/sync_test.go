@@ -4,11 +4,75 @@ package device
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/lucasmkrx/bugsnitch/internal/protocol"
 	"io"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/lucasmkrx/bugsnitch/internal/journalbridge"
+	"github.com/lucasmkrx/bugsnitch/internal/protocol"
 )
+
+func TestSyncBehaviorEvidenceCapability(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BUGSNITCH_HOME", dir)
+	enrollment := protocol.Enrollment{Workspace: "one", DeviceID: "paired", Projects: []protocol.Project{{ID: "selected", Repository: "owner/project"}}}
+	if err := save(profile{Credential: "example", Server: "http://localhost", Enrollment: enrollment}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := journal("INSERT INTO mappings VALUES('selected','/selected');"); err != nil {
+		t.Fatal(err)
+	}
+	insertSyncAttempt(t, dir, "one", "owner/project", 1, "paired", 1)
+	candidate := strings.Repeat("c", 40)
+	code := 40
+	receipt := protocol.StageEvidence{Phase: "validate", CandidateSHA: candidate, ExitCode: &code, BehaviorOutcome: "behavior_mismatch", BehaviorChecks: 2}
+	untrusted := receipt
+	untrusted.BehaviorOutcome = "private-diagnostic"
+	stages, err := json.Marshal([]protocol.StageEvidence{receipt, untrusted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = journalbridge.Query(t.Context(), filepath.Join(dir, "runner.sqlite"),
+		"UPDATE journal_attempts SET data=json_set(data, '$.candidateSha',"+sqlValue(candidate)+", '$.evidence',json("+sqlValue(string(stages))+"));"); err != nil {
+		t.Fatal(err)
+	}
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	for _, supported := range []bool{false, true} {
+		enrollment.BehaviorEvidence = supported
+		answer, err := json.Marshal(enrollment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent := false
+		http.DefaultTransport = requestRoute(func(r *http.Request) (*http.Response, error) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				return nil, err
+			}
+			if bytes.Contains(body, []byte("private-diagnostic")) || !supported && bytes.Contains(body, []byte("behavior")) {
+				t.Errorf("unexpected data in sync request: %s", body)
+			}
+			var input protocol.Sync
+			if err := json.Unmarshal(body, &input); err != nil {
+				return nil, err
+			}
+			if len(input.Attempts) == 1 {
+				sent = true
+				e := input.Attempts[0].Evidence
+				if len(e) != 2 || e[1].BehaviorChecks != 0 || supported && (e[0].BehaviorOutcome != "behavior_mismatch" || e[0].BehaviorChecks != 2) {
+					t.Errorf("incorrect check metadata: %+v", e)
+				}
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(answer))}, nil
+		})
+		if err := syncOnce(t.Context()); err != nil || !sent {
+			t.Fatal("missing sync", err)
+		}
+	}
+}
 
 func TestSyncRequiresMappingWorkspaceAndAcknowledgedDevice(t *testing.T) {
 	dir := t.TempDir()

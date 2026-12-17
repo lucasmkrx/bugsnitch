@@ -143,6 +143,13 @@ func TestPostgresNativeInboxRollsBackWithoutEvent(t *testing.T) {
 func TestPostgresBackgroundScheduling(t *testing.T) {
 	s := disposableStore(t)
 	ctx := context.Background()
+	// The authenticated scheduled tick requests every lane, even on an
+	// idle installation. PostgreSQL validates the whole statement at parse time.
+	all := []string{"inbox", "triage", "incident_issue", "draft", "planned_issue", "drift", "pull_watch"}
+	var idle []storage.JobClaim
+	if err := storage.Coordinate(ctx, s.DB, "jobs.schedule", all, &idle); err != nil || len(idle) != 0 {
+		t.Fatalf("idle GitHub scheduler: %v %v", idle, err)
+	}
 	id, err := s.Report(ctx, "personal", "p", "Missing total", "Show total", "Open basket", "scheduled-incident")
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +176,7 @@ func TestPostgresBackgroundScheduling(t *testing.T) {
 	winners := make(chan []job, 2)
 	for range 2 {
 		group.Go(func() {
-			batch, err := schedule("incident_issue", "draft", "planned_issue", "drift")
+			batch, err := schedule(all...)
 			if err != nil {
 				t.Error(err)
 			}

@@ -60,15 +60,17 @@ const DRIFT: &str = "
     WHERE (z.workspace_id,z.project_id,z.number)=(ready.workspace_id,ready.project_id,ready.number)
     RETURNING z.workspace_id,z.project_id,''::text,z.number,z.next_check::text";
 
-const PULL_WATCH: &str = "
-    WITH ready AS (
+// PostgreSQL requires data-modifying CTEs at the outermost WITH. Share
+// these reservations between the single claim and the multi-lane scan.
+const PULL_WATCH_CTES: &str = "
+    watch_ready AS (
         SELECT o.workspace_id,o.project_id,o.number FROM pull_observations o
         JOIN github_mappings m USING(workspace_id,project_id)
         WHERE m.active AND o.watching AND o.snapshot->>'state'='OPEN' AND o.next_watch<=now()
         ORDER BY o.next_watch,o.workspace_id,o.project_id,o.number FOR UPDATE OF o SKIP LOCKED LIMIT 1
     ), watched AS (
-        UPDATE pull_observations o SET next_watch=clock_timestamp()+interval '2 minutes' FROM ready
-        WHERE (o.workspace_id,o.project_id,o.number)=(ready.workspace_id,ready.project_id,ready.number)
+        UPDATE pull_observations o SET next_watch=clock_timestamp()+interval '2 minutes' FROM watch_ready
+        WHERE (o.workspace_id,o.project_id,o.number)=(watch_ready.workspace_id,watch_ready.project_id,watch_ready.number)
         RETURNING o.workspace_id,o.project_id,''::text,o.number,o.next_watch::text
     ), first_watch AS (
         SELECT x.workspace_id,x.attempt_id FROM draft_pr_intents x
@@ -82,8 +84,8 @@ const PULL_WATCH: &str = "
         UPDATE draft_pr_intents x SET follow_at=clock_timestamp()+interval '2 minutes' FROM first_watch
         WHERE (x.workspace_id,x.attempt_id)=(first_watch.workspace_id,first_watch.attempt_id)
         RETURNING x.workspace_id,x.project_id,x.attempt_id,x.number,x.follow_at::text
-    )
-    SELECT * FROM watched UNION ALL SELECT * FROM initialized";
+    )";
+const PULL_WATCH_ROWS: &str = "SELECT * FROM watched UNION ALL SELECT * FROM initialized";
 
 // The same eligibility query drives both the cheap readiness hint and the locked
 // qualification operation. Another server may consume a hinted row first.
@@ -131,7 +133,7 @@ impl Lane {
             Self::Draft => ("draft", DRAFT),
             Self::PlannedIssue => ("planned_issue", PLANNED_ISSUE),
             Self::Drift => ("drift", DRIFT),
-            Self::PullWatch => ("pull_watch", PULL_WATCH),
+            Self::PullWatch => ("pull_watch", PULL_WATCH_ROWS),
         }
     }
 }
@@ -151,6 +153,9 @@ fn schedule(db: &Db<'_>, input: Value) -> Result<Value> {
             return Err(Error::bad("Duplicate background queue"));
         }
         let (name, query) = lane.selection();
+        if matches!(lane, Lane::PullWatch) {
+            selections.push(PULL_WATCH_CTES.to_owned());
+        }
         if matches!(lane, Lane::Inbox | Lane::Triage) {
             selections.push(format!("{name} AS ({query})"));
             output.push(format!("SELECT '{name}', '', '', '', 0, '' FROM {name}"));
@@ -193,7 +198,7 @@ pub fn handle(db: &Db<'_>, op: &str, input: Value) -> Result<Value> {
         "jobs.claim_draft" => DRAFT,
         "jobs.claim_planned_issue" => PLANNED_ISSUE,
         "jobs.claim_drift" => DRIFT,
-        "jobs.claim_pull_watch" => PULL_WATCH,
+        "jobs.claim_pull_watch" => &format!("WITH {PULL_WATCH_CTES} {PULL_WATCH_ROWS}"),
         "jobs.process_incident" => return process_incident(db),
         "jobs.qualify_incident" => return qualify_incident(db),
         _ => return Err(Error::bad("Unknown background job")),

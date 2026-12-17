@@ -218,4 +218,17 @@ func TestWatchSchedulerIgnoresUnwatchedAndClosedPulls(t *testing.T) {
 	if _, err := storage.ClaimJob(ctx, db, "pull_watch"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("another watch job was due", err)
 	}
+	run("UPDATE pull_observations SET next_watch=now() WHERE number=6")
+	var batch []struct {
+		storage.JobClaim
+		Lane string
+	}
+	lanes := []string{"pull_watch"}
+	if err := storage.Coordinate(ctx, db, "jobs.schedule", lanes, &batch); err != nil ||
+		len(batch) != 1 || batch[0].Lane != "pull_watch" || batch[0].Number != 6 || batch[0].Fence == "" {
+		t.Fatal("watch-only scheduler", batch, err)
+	}
+	if _, err := storage.ClaimJob(ctx, db, "pull_watch"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("scheduled lease did not fence the standalone worker", err)
+	}
 }

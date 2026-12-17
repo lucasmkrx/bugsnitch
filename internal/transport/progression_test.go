@@ -64,6 +64,12 @@ func TestUnattendedDeliveryFencesPublicationAndPreparedEvidence(t *testing.T) {
 		}
 	}
 	sql("UPDATE draft_pr_intents SET status='created',number=12 WHERE attempt_id=$1", root)
+	var firstWatch []storage.JobClaim
+	if err := storage.Coordinate(t.Context(), s.DB, "jobs.schedule", []string{"draft", "pull_watch"}, &firstWatch); err != nil ||
+		len(firstWatch) != 1 || firstWatch[0].Number != 12 || firstWatch[0].Item != root || firstWatch[0].Fence == "" {
+		t.Fatal("initial draft follow-up", firstWatch, err)
+	}
+	sql("UPDATE draft_pr_intents SET follow_at=now() WHERE attempt_id=$1", root)
 	job, err := storage.ClaimJob(t.Context(), s.DB, "pull_watch")
 	if err != nil || job.Item != root || job.Number != 12 {
 		t.Fatal(job, err)

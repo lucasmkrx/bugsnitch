@@ -46,7 +46,14 @@ jobs:
           docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres
           owner_token=$(openssl rand -hex 32)
           schedule_token=$(openssl rand -hex 32)
+          # A local, unregistered key enables all GitHub scheduler queues.
+          # An empty database has no provider work to send.
+          fixture=$(mktemp -d)
+          openssl genrsa -out "$fixture/app.pem" 2048
+          chmod 0444 "$fixture/app.pem"
           docker run -d --name "$portal" --network "$network" -p 127.0.0.1:8787:8787 \
+            --mount "type=bind,src=$fixture/app.pem,dst=/tmp/app.pem,readonly" \
+            -e GITHUB_APP_CLIENT_ID=smoke -e GITHUB_APP_KEY_FILE=/tmp/app.pem \
             -e "DATABASE_URL=postgresql://postgres:$password@$postgres/postgres?sslmode=disable" \
             -e BUGSNITCH_ORIGIN=http://127.0.0.1:8787 \
             -e "BUGSNITCH_OWNER_TOKEN=$owner_token" \

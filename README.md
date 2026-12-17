@@ -68,7 +68,7 @@ Use **Settings → Workspace capacity** to limit concurrent work and model turns
 
 ## Documentation
 
-In the [Bugsnitch engineering case study](https://lucasgmarques.com/projects/bugsnitch), Lucas Marques walks through the checkout demo, from the first failing test to verification of the deployed fix.
+In the [Bugsnitch engineering case study](https://lucasgmarques.com/projects/bugsnitch), Lucas Marques walks through the checkout demo, from the first failing test to verification of the deployed fix. [Try the verification exercise](https://lucasgmarques.com/articles/verify-ai-code-fixes) to see how a stale check can hide a regression after a redeploy.
 
 | For | Start here |
 | --- | --- |

@@ -61,6 +61,9 @@ factory-tests:
 	python3 -B scripts/test_factory_stage.py
 	python3 -B scripts/test_factory_study.py
 	python3 -B scripts/test_historical_pilot.py
+	python3 -B scripts/test_pilot_corpus.py
+	python3 -B scripts/test_incident_batch.py
+	python3 -B scripts/test_production_health.py
 	python3 -B scripts/test_incident_driver.py
 	python3 -B deploy/test_portal_rollout.py
 	node --test web/tests/checkout-oracle.test.mjs

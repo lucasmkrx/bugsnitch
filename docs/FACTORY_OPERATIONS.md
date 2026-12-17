@@ -4,9 +4,11 @@ Start with an isolated rehearsal. Proceed to shadow decisions on a disposable se
 
 ## Choose the evidence you need
 
+For a direct production release, first [measure the public portal](PRODUCTION_HEALTH.md) and retain the active revision and digest. The scheduled observer runs outside the service. It cannot authorize a release or infer customer exposure. Use a new observation window after each activation. A separate staging service is optional.
+
 1. [Start two isolated portals](STAGING.md) and retain the signed browser receipt.
 2. [Replay historical failures](HISTORICAL_PILOT.md) and prepare fresh tickets without the upstream fixes.
-3. [Run a bounded incident](INCIDENT_DRIVER.md) through the native CLI. Keep the evaluator and its tests outside the worker's checkout.
+3. [Run a bounded incident](INCIDENT_DRIVER.md) or [a pinned batch](INCIDENT_BATCH.md) through the native CLI. Keep the evaluator and its tests outside the worker's checkout.
 4. Follow [progressive delivery](#progressive-portal-delivery) to verify the serving revision or a restored baseline.
 5. [Measure a preregistered comparison](FACTORY_STUDY.md) with exposure, time, intervention and cost evidence.
 6. [Retire failures and recheck them](FACTORY_STUDY.md#5-retire-failures-and-verify-repairs) on fresh activations.

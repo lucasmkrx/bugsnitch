@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600" fill="none" stroke="#25221d" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round">
+  <title>An expired invitation and clock on the runner</title>
+  <defs>
+    <pattern id="hatch" width="5.5" height="8" patternUnits="userSpaceOnUse">
+      <rect width="5.5" height="8" fill="#d7d2c9" stroke="none"/>
+      <path d="M-1 9.45 6.5-1.45" stroke="#8c867c" stroke-width=".82"/>
+    </pattern>
+    <pattern id="shade" width="5.5" height="7" patternUnits="userSpaceOnUse">
+      <path d="M-1 8.28 6.5-1.28" stroke="#8c867c" stroke-width=".85"/>
+    </pattern>
+    <linearGradient id="top" x1=".1" y1=".1" x2=".9" y2=".92">
+      <stop stop-color="#fffef9"/>
+      <stop offset="1" stop-color="#eee9e0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#d6d2ca"/>
+      <stop offset=".045" stop-color="#eee9df"/>
+      <stop offset=".435" stop-color="#eee9df"/>
+      <stop offset=".5" stop-color="#d0cac0"/>
+      <stop offset=".55" stop-color="#ccc6bb"/>
+    </linearGradient>
+    <path id="slab" d="M64 165 185 106Q200 99 215 106L336 165Q355 174 336 183L215 242Q200 249 185 242L64 183Q45 174 64 165Z"/>
+    <path id="hour" d="M0-28V-23" stroke-width="2.4"/>
+  </defs>
+
+  <!-- Copper traces and drafting guides. -->
+  <g stroke="#9c968d" stroke-width="1.1">
+    <path d="M20 192 55 175M380 192 345 175M97 222 75 233V252M303 222 325 233V252"/>
+    <path stroke-dasharray="4 6" d="M75 253 143 286M325 253 257 286M20 203 55 186M380 203 345 186M79 55V145M321 55V145"/>
+    <g fill="#fffcf6">
+      <circle cx="75" cy="252" r="3.6"/>
+      <circle cx="325" cy="252" r="3.6"/>
+    </g>
+  </g>
+  <g stroke="#d40000" stroke-width="3.7">
+    <path d="M23 104V129L42 138V154L76 170M377 104V129L358 138V154L324 170"/>
+    <g fill="#fffcf6">
+      <circle cx="23" cy="104" r="6"/>
+      <circle cx="377" cy="104" r="6"/>
+      <circle cx="42" cy="154" r="4.6"/>
+      <circle cx="358" cy="154" r="4.6"/>
+    </g>
+  </g>
+
+  <!-- Runner chassis. -->
+  <g stroke="none">
+    <use href="#slab" y="46" x="19" fill="url(#shade)"/>
+    <use href="#slab" y="39" x="5" fill="#38342f"/>
+  </g>
+  <path d="M54.5 174V205Q54.5 210 64 214L185 273Q200 280 215 273L336 214Q345.5 210 345.5 205V174Z" fill="url(#edge)"/>
+  <path fill="url(#hatch)" stroke="none" d="M209 246V274L335 213Q344 209 344 204V177Z"/>
+  <use href="#slab" fill="url(#top)"/>
+  <g transform="matrix(1 .488 0 1 76 205)" stroke="none">
+    <g fill="#d40000">
+      <circle r="4.4"/>
+      <circle cx="14" r="4.4"/>
+      <circle cx="28" r="4.4"/>
+    </g>
+    <rect x="58" y="-2.4" width="42" height="4.8" rx="2.4" fill="#25221d"/>
+  </g>
+
+  <!-- An open envelope and its folded pocket. -->
+  <path fill="url(#shade)" stroke="none" d="M112 201 282 127 313 153 179 224Z"/>
+  <path fill="#292621" stroke="none" d="M115 201 274 128 301 141 138 212Z"/>
+  <g transform="matrix(1 -.465 0 1 111 115)">
+    <path fill="url(#hatch)" d="M5 85-3 77Q-6 74-6 68V-2Q-6-8 0-12L77-58Q82-61 88-55L171-5V82Z"/>
+    <path fill="#eee9df" d="M1 3Q1-3 7-6L82-51Q89-55 96-51L171-6Q177-3 177 3V77Q177 86 168 86H10Q1 86 1 77Z"/>
+    <path fill="#d80800" stroke-width="1.6" d="M9 5V1L84-43Q89-46 94-43L169 1V38L92 72Z"/>
+    <rect x="15" y="-26" width="148" height="98" rx="6" fill="#fffcf6"/>
+    <path stroke="#b1aaa0" stroke-width="1.4" d="M24 28V-11Q30-11 30-17H148Q148-11 154-11V28"/>
+    <path stroke-width="4" d="M52-4H126"/>
+    <path stroke="#a09a91" stroke-width="3" d="M66 5H112"/>
+    <path fill="#eee9df" d="M1 0 83 51H95L177 0V77Q177 86 168 86H10Q1 86 1 77Z"/>
+    <path fill="url(#shade)" stroke="none" d="M175 7V77Q175 85 168 85H147L99 54Z"/>
+    <path fill="#fffcf6" d="M4 84 79 38Q89 32 99 38L174 84Q172 86 166 86H11Q6 86 4 84Z"/>
+    <circle cx="89" cy="39" r="19.5" fill="#d90900"/>
+    <path stroke="#fffcf6" stroke-width="5.5" d="M82 32 96 46M82 46 96 32"/>
+    <path stroke="#716c65" stroke-width="1.5" d="M8 73 57 43M16 73 32 63"/>
+  </g>
+
+  <!-- The clock is mounted on a thick bezel. -->
+  <g transform="matrix(.96 -.28 0 1 269 164)">
+    <path fill="#37322c" d="M-6 37Q-50 28-50-11A41 41 0 0 1-9-52Q9-52 30-30Z"/>
+    <circle r="42" fill="#dd0a00"/>
+    <circle r="34.5" fill="#fffcf6" stroke-width="1.8"/>
+    <use href="#hour"/>
+    <use href="#hour" transform="rotate(30)"/>
+    <use href="#hour" transform="rotate(60)"/>
+    <use href="#hour" transform="rotate(90)"/>
+    <use href="#hour" transform="rotate(120)"/>
+    <use href="#hour" transform="rotate(150)"/>
+    <use href="#hour" transform="rotate(180)"/>
+    <use href="#hour" transform="rotate(210)"/>
+    <use href="#hour" transform="rotate(240)"/>
+    <use href="#hour" transform="rotate(270)"/>
+    <use href="#hour" transform="rotate(300)"/>
+    <use href="#hour" transform="rotate(330)"/>
+    <path stroke-width="4.7" d="M-12-10 0 0 13-17"/>
+    <circle r="3.5" fill="#25221d"/>
+  </g>
+</svg>

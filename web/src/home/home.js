@@ -41,7 +41,8 @@ matchMedia("(max-width: 760px)").addEventListener("change", closeNavigation);
 const walkthrough = document.querySelector(".walkthrough");
 const autoplay = walkthrough.querySelector(".autoplay");
 const record = walkthrough.querySelector(".run-record");
-const playbackHint = record.querySelector(".run-hover-hint");
+const playbackHint = walkthrough.querySelector(".run-hover-hint");
+const sceneArea = record.querySelector(".walkthrough-scenes");
 const announcement = walkthrough.querySelector(".run-announcement");
 const timeline = record.querySelector(".run-progress");
 const steps = [...timeline.querySelectorAll("button")];
@@ -95,8 +96,8 @@ function syncPlayback() {
   playbackHint.textContent = focused
     ? "Paused"
     : hovering
-      ? "Move away to resume"
-      : "Hover to pause";
+      ? "Paused on hover"
+      : "";
   const playing =
     canShowDeck.matches &&
     autoplay.getAttribute("aria-checked") === "true" &&
@@ -115,11 +116,14 @@ function syncPlayback() {
   }
 }
 
-autoplay.addEventListener("click", () => {
-  const enabled = autoplay.getAttribute("aria-checked") === "true";
-  autoplay.setAttribute("aria-checked", String(!enabled));
-  if (enabled) walkthrough.setAttribute("data-manual", "");
+function setAutoplay(enabled) {
+  autoplay.setAttribute("aria-checked", String(enabled));
+  if (!enabled) walkthrough.setAttribute("data-manual", "");
   syncPlayback();
+}
+
+autoplay.addEventListener("click", () => {
+  setAutoplay(autoplay.getAttribute("aria-checked") !== "true");
 });
 
 function selectStage(index) {
@@ -166,7 +170,35 @@ record.addEventListener("focusin", syncPlayback);
 record.addEventListener("focusout", () => queueMicrotask(syncPlayback));
 
 steps.forEach((step, index) => {
-  step.addEventListener("click", () => selectStage(index));
+  step.addEventListener("click", (event) => {
+    if (event.pointerType === "touch") setAutoplay(false);
+    selectStage(index);
+  });
+});
+
+// Let the browser handle vertical scrolling and pinch zoom. A deliberate
+// single-finger swipe leaves the chosen stage in place until playback resumes.
+let swipeStart;
+sceneArea.addEventListener(
+  "touchstart",
+  ({ touches }) => {
+    swipeStart =
+      canShowDeck.matches && touches.length === 1 ? touches[0] : null;
+  },
+  { passive: true },
+);
+sceneArea.addEventListener("touchcancel", () => {
+  swipeStart = null;
+});
+sceneArea.addEventListener("touchend", ({ changedTouches }) => {
+  const start = swipeStart;
+  swipeStart = null;
+  if (!start || !canShowDeck.matches) return;
+  const dx = changedTouches[0].clientX - start.clientX;
+  const dy = changedTouches[0].clientY - start.clientY;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  setAutoplay(false);
+  selectStage(wrap(current - Math.sign(dx)));
 });
 record.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

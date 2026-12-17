@@ -33,13 +33,26 @@ func (a *Attempt) checkCorrectionChain(rejected bool) error {
 		if len(pending) < 3 {
 			return bad
 		}
-		imp, check, first := pending[0], pending[1], pending[2]
+		imp := pending[0]
 		head := imp.CandidateSHA
-		if imp.Phase != "implement" || head == "" || head == parent || head == a.BaseSHA || imp.ReviewCorrectionOf != block ||
-			check.Phase != "validate" || check.CandidateSHA != head || check.ExitCode == nil || *check.ExitCode != 0 ||
-			check.ValidationSandbox != a.Project.Config.ValidationSandbox || !slices.Equal(check.Command, a.Project.Config.Validate) {
+		if imp.Phase != "implement" || head == "" || head == parent || head == a.BaseSHA || imp.ReviewCorrectionOf != block {
 			return bad
 		}
+		// A pause can interrupt validation. Bind reviews exclusively to
+		// the latest check, retaining the interrupted attempts for audit.
+		pending = pending[1:]
+		var check Artifact
+		for len(pending) > 0 && pending[0].Phase == "validate" {
+			check, pending = pending[0], pending[1:]
+			if check.CandidateSHA != head || check.ValidationSandbox != a.Project.Config.ValidationSandbox ||
+				!slices.Equal(check.Command, a.Project.Config.Validate) {
+				return bad
+			}
+		}
+		if len(pending) == 0 || check.ExitCode == nil || *check.ExitCode != 0 {
+			return bad
+		}
+		first := pending[0]
 		match := func(f Artifact, depth, previous string) bool {
 			return f.Phase == "review" && f.CandidateSHA == head && f.ReviewBase == a.reviewBase() &&
 				f.ValidationID == check.ID && f.ReviewDepth == depth && f.SecondReviewOf == previous
@@ -47,7 +60,7 @@ func (a *Attempt) checkCorrectionChain(rejected bool) error {
 		if !match(first, "standard", "") {
 			return bad
 		}
-		pending = pending[3:]
+		pending = pending[1:]
 		last := first
 		if !blockingReview(first) {
 			if len(pending) == 0 || !match(pending[0], "deep", first.ID) {
@@ -79,9 +92,8 @@ func (a *Attempt) rejectedReview(ctx context.Context) (Artifact, error) {
 	if err := a.checkCorrectionChain(true); err != nil {
 		return Artifact{}, err
 	}
-	current, err := project(a.Workspace, a.Repository)
-	if err != nil || projectDigest(current) != projectDigest(a.Project) {
-		return Artifact{}, ErrAuthorityStale
+	if err := a.checkRepairSubject(); err != nil {
+		return Artifact{}, err
 	}
 	if err := verifyIssue(ctx, a.Issue); err != nil {
 		return Artifact{}, err

@@ -204,9 +204,15 @@ func continueAttempt(ctx context.Context, id, feedback string, version int, unti
 	approvedPlan := version != 0 && a.ReasonCode == protocol.PlanReviewRequired && a.Project.Config.ReviewCorrectionLimit == 1 &&
 		a.UnattendedGrant == "" && a.CandidateSHA == "" && a.Rounds == 0
 	guarded := a.OwnerQuestion == "" && (approvedPlan || a.Steward != nil || version != 0 && a.LocalRunScope != nil && a.Project.Config.AutoCorrect)
-	if _, unattended := ctx.Value(unattendedKey{}).(unattendedPass); unattended {
+	_, unattended := ctx.Value(unattendedKey{}).(unattendedPass)
+	if a.Project.Config.ReviewCorrectionLimit == 1 && !unattended {
+		guarded = guarded && version != 0 && a.UnattendedGrant == ""
+	}
+	if unattended {
 		guarded = true
-		if a.PendingSensitivePath != "" && feedback == "Allow "+a.PendingSensitivePath {
+	}
+	if unattended || a.Project.Config.ReviewCorrectionLimit == 1 {
+		if version != 0 && a.PendingSensitivePath != "" && feedback == "Allow "+a.PendingSensitivePath {
 			a.ApprovedSensitivePaths = append(a.ApprovedSensitivePaths, a.PendingSensitivePath)
 		}
 		a.PendingSensitivePath = ""
@@ -536,7 +542,7 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 	if err != nil {
 		return err
 	}
-	if ordinaryPass {
+	if ordinaryPass || a.Project.Config.ReviewCorrectionLimit == 1 {
 		for _, change := range changes {
 			if protectedChange(change.path) && !slices.Contains(a.ApprovedSensitivePaths, change.path) {
 				a.PendingSensitivePath = change.path

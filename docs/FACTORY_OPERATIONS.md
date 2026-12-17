@@ -98,11 +98,15 @@ The following values illustrate the schema. Replace every example identity, choo
 }
 ```
 
+For a release pinned to a single manifest, use version 1. If either image is a signed OCI index, set `version` to 2 and add an `indexes` object. Include only the indexed entries, named `image` or `priorImage`. Each value is a JSON string containing the exact UTF-8 index bytes. Preserve whitespace and newlines. For example, use `crane manifest "$IMAGE" > index.json` and `jq --rawfile raw index.json '.version = 2 | .indexes.image = $raw' original-plan.json > plan.json`.
+
+The attestation and deployment gate still use the signed index digest. The controller hashes the embedded bytes against that digest, requires a single Linux amd64 manifest and matches the serving revision to that manifest in the original repository. A different child, an ambiguous platform or identical resolved images prevent activation.
+
 Compute the identifier with `python3 deploy/portal_rollout.py plan.json --plan-id`. Have the owner inspect the plan and store the approved identifier outside the checkout. Never derive authorization automatically from the plan supplied to a release job.
 
 ### Independent measurement
 
-A trusted probe job can also run the actual portal journey against a preview. Set `BUGSNITCH_PROBE_ORIGIN` in its protected configuration to the intended exact HTTPS origin. The command argument must match that origin. Use an otherwise empty environment and no signing keys in the browser job.
+A trusted probe job can exercise a tagged revision on the production service. Set `BUGSNITCH_PROBE_ORIGIN` in protected configuration to the exact HTTPS origin from the verified Cloud Run traffic record. The argument must match that origin. For pinned Bugsnitch service tags the browser uses `https://bugsnitch.com` while its anonymous GET requests go to the selected revision. This keeps the application's origin checks intact. A tagged URL opened as a top-level site may correctly receive 403 for its assets. Always repeat the journey directly on the public domain after activation. Use an otherwise empty environment and no signing keys in the browser job.
 
 ```sh
 env -i HOME="$HOME" PATH="$PATH" BUGSNITCH_PROBE_ORIGIN="$BUGSNITCH_PROBE_ORIGIN" \

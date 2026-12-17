@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Offline Cloud Run contract and crash tests. No cloud client is opened."""
 
+import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -61,7 +63,7 @@ class Cloud:
             if (token, method, body) != (
                 "gate",
                 "POST",
-                {"candidate": "a" * 40, "deployment": 52, "status": 53, "build": "a" * 64},
+                {"candidate": "a" * 40, "deployment": 52, "status": 53, "build": self.plan["image"].split(":")[-1]},
             ):
                 raise AssertionError("wrong deployment subject")
             return self.gate
@@ -315,6 +317,46 @@ class TestPortalRollout(unittest.TestCase):
             self.cloud.gate = {"allowed": False, "reason": reason, "holdId": 90}
             self.assertEqual(self.step(), "hold")
         self.assertEqual(self.cloud.writes, [5])
+
+    def bind_index(self, count=1, platform="amd64", digest="d"):
+        child = dict(
+            platform=dict(os="linux", architecture=platform),
+            mediaType="application/vnd.oci.image.manifest.v1+json",
+            size=2004,
+            digest="sha256:" + digest * 64,
+        )
+        raw = json.dumps(dict(
+            schemaVersion=2, mediaType="application/vnd.oci.image.index.v1+json",
+            manifests=[child] * count + [dict(platform=dict(os="unknown", architecture="unknown"))],
+        ))
+        image = PREFIX + hashlib.sha256(raw.encode()).hexdigest()
+        self.cloud.plan.update(version=2, image=image, indexes={"image": raw})
+        self.cloud.candidate_image = PREFIX + digest * 64
+
+    def test_index_preserves_attestation_and_gate_build(self):
+        self.bind_index()
+        c = self.cloud
+        rollout.validate_plan(c.plan)
+        self.assertEqual(rollout.serving_image(c.plan, "image"), c.candidate_image)
+        self.assertEqual(rollout.serving_image(c.plan, "priorImage"), c.plan["priorImage"])
+        self.assertEqual(self.step(), "canary")
+        self.assertTrue(rollout.provenance(c.plan)["subject"].endswith(c.plan["image"].split("@")[-1]))
+        self.attest.assert_called_once_with(c.plan)
+
+    def test_index_rejects_tamper_ambiguity_and_same_runtime(self):
+        for changes in (dict(count=2), dict(platform="arm64"), dict(digest="b")):
+            self.bind_index(**changes)
+            with self.assertRaises(ValueError):
+                rollout.validate_plan(self.cloud.plan)
+        self.bind_index()
+        self.cloud.plan["indexes"]["image"] += " "
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            rollout.validate_plan(self.cloud.plan)
+        self.bind_index()
+        self.cloud.candidate_image = PREFIX + "e" * 64
+        with self.assertRaises(ValueError):
+            self.step()
+        self.assertEqual(self.cloud.writes, [])
 
     def test_reject_drift_tamper_unknowns(self):
         c = self.cloud

@@ -885,6 +885,9 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
           await stage("Build").tap();
           const autoplay = showcase.getByRole("switch", { name: "Autoplay" });
           assert.equal(await autoplay.isChecked(), false);
+          await autoplay.tap();
+          await showcase.locator(".walkthrough[data-playing]").waitFor();
+          assert.equal(await autoplay.isChecked(), true);
         } else {
           await stage("Build").click();
         }
@@ -1162,8 +1165,11 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       await swipe(130, -6);
       await expectStage("Plan", false);
 
-      // A predominantly vertical gesture can scroll the page.
-      await autoplay.tap();
+      // Chromium can suppress a tap immediately after a synthetic swipe.
+      // Resume by keyboard and confirm playback before testing vertical scroll.
+      await autoplay.press("Space");
+      await expectStage("Plan", true);
+      await tour.locator(".walkthrough[data-playing]").waitFor();
       await swipe(-72, 160);
       await expectStage("Plan", true);
     },

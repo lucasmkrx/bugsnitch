@@ -111,7 +111,7 @@ def validate(folder, item, rates):
         set(common) == {"model", "maxTurns", "timeoutSeconds"}
         and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", common["model"])
         and type(common["maxTurns"]) is int
-        and common["maxTurns"] in (3, 4)
+        and common["maxTurns"] in (3, 4, 7)
         and type(common["timeoutSeconds"]) is int
         and 0 < common["timeoutSeconds"] <= 900,
         "invalid_limits",

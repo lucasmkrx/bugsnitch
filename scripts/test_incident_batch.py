@@ -106,6 +106,21 @@ class Batch(unittest.TestCase):
         self.assertEqual(self.invoke(*self.live)["reason"], "snapshot_mismatch")
         self.assertFalse(list(self.root.glob("*/batch-intent.json")))
 
+    def test_budget_reserves_worst_case_for_corrections(self):
+        path = self.root / "P02/job.json"
+        job = json.loads(path.read_text())
+        for limit in (6, 7, 8):
+            job["common"]["maxTurns"] = limit
+            path.write_text(json.dumps(job))
+            self.schedule["jobs"][1]["settingsSha256"] = H["settings"](job)
+            self.save()
+            if limit == 7:
+                self.assertEqual(self.invoke(budget=10)["plannedTurns"], 10)
+                self.assertEqual(self.invoke(*self.live, budget=9)["reason"], "turn_budget_exceeded")
+            else:
+                self.assertEqual(self.invoke(budget=20)["reason"], "invalid_limits")
+        self.assertFalse(list(self.root.glob("*/batch-intent.json")))
+
     def test_pinned_job_and_scope(self):
         path = self.root / "P02/job.json"
         job = json.loads(path.read_text())

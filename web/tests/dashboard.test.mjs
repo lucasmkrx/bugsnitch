@@ -1265,6 +1265,133 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
     },
   );
   await t.test(
+    "correction history keeps validation and reviews on their own revisions",
+    async (t) => {
+      const page = await browser.newPage({
+        viewport: { width: 360, height: 800 },
+      });
+      t.after(() => page.close());
+      const state = fixture();
+      const first = "a".repeat(40),
+        second = "b".repeat(40),
+        third = "c".repeat(40);
+      function stage(phase, candidateSha, values = {}) {
+        return {
+          phase,
+          candidateSha,
+          changedFiles: phase === "implement" ? 1 : 0,
+          importantFindings: 0,
+          minorFindings: 0,
+          ...values,
+        };
+      }
+      const evidence = [
+        stage("implement", first),
+        stage("validate", first, { exitCode: 0 }),
+        stage("review", first, { importantFindings: 2 }),
+      ];
+      const attempt = {
+        id: "d".repeat(32),
+        projectId: project.id,
+        machine: "Builder",
+        repository: project.repository,
+        issueNumber: 12,
+        state: "waiting",
+        phase: "implement",
+        reasonCode: "review_correction",
+        version: 12,
+        baseSha: "f".repeat(40),
+        candidateSha: first,
+        updatedAt: state.updatedAt,
+        connection: "connected",
+        evidence: null,
+      };
+      state.attempts = [attempt];
+      await page.route("**/api/v1/state", (route) =>
+        route.fulfill({ json: state }),
+      );
+      await page.goto(url + "/#/work?project=p1&id=" + attempt.id);
+      const history = page.getByRole("region", { name: "Correction history" });
+      const rows = history.getByRole("listitem");
+      await page.getByText("No stage evidence synchronized yet.").waitFor();
+      assert.equal(await history.count(), 0);
+      attempt.evidence = evidence;
+      await page.reload();
+      await page.getByRole("heading", { name: "Execution evidence" }).waitFor();
+      assert.equal(await history.count(), 0);
+
+      evidence.push(stage("implement", second), stage("validate", second));
+      Object.assign(attempt, {
+        candidateSha: second,
+        version: 14,
+        phase: "validate",
+        state: "running",
+        reasonCode: "",
+      });
+      await page.reload();
+      await rows.nth(1).getByText("No validation result").waitFor();
+      assert.doesNotMatch(await rows.nth(1).innerText(), /review|exit 0/i);
+      await rows.first().getByText("2 important findings").waitFor();
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        360,
+      );
+
+      evidence.push(
+        stage("validate", second, { exitCode: 0 }),
+        stage("review", second, { minorFindings: 1 }),
+        stage("review", second, { importantFindings: 1 }),
+        stage("implement", third),
+        stage("validate", third, { exitCode: 0 }),
+        stage("review", third),
+        stage("review", third),
+      );
+      Object.assign(attempt, {
+        candidateSha: third,
+        version: 23,
+        phase: "review",
+      });
+      await page.reload();
+      await rows.nth(2).getByText("Validation exit 0 · 2 reviews").waitFor();
+      assert.deepEqual(
+        await history.locator("code").allTextContents(),
+        [first, second, third].map((sha) => sha.slice(0, 10)),
+      );
+      assert.match(await rows.first().innerText(), /1 review\b/);
+      assert.match(
+        await rows.nth(1).innerText(),
+        /2 reviews\s+1 important finding\b/,
+      );
+      assert.doesNotMatch(
+        await history.innerText(),
+        /approved|passed|automatic/i,
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        360,
+      );
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      evidence.push(stage("validate", third, { exitCode: 1 }));
+      Object.assign(attempt, {
+        phase: "validate",
+        state: "failed",
+        version: 24,
+      });
+      await page.reload();
+      await rows.nth(2).getByText("Validation exit 1").waitFor();
+      assert.doesNotMatch(await rows.nth(2).innerText(), /reviews/);
+      assert.equal(
+        await page
+          .locator("details summary")
+          .filter({ hasText: /^Review/ })
+          .count(),
+        5,
+      );
+      assert.equal(await history.getByRole("button").count(), 0);
+    },
+  );
+  await t.test(
     "mobile work shows a version-bound local approval and respects dispatch pause",
     async (t) => {
       const page = await browser.newPage({

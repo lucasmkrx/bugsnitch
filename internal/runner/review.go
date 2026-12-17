@@ -133,6 +133,11 @@ func (a Attempt) reviewBase() string {
 
 // PassingReview identifies the receipt a trusted publisher can bind to a pull request.
 func (a Attempt) PassingReview(base string) (string, string, error) {
+	if a.Project.Config.ReviewCorrectionLimit == 1 {
+		if err := a.checkCorrectionChain(false); err != nil {
+			return "", "", err
+		}
+	}
 	var worker, validation, depth, receipt string
 	profile := a.Project.Config.ValidationRepair
 	workers := map[string]bool{}
@@ -198,6 +203,15 @@ func inspectCandidate(ctx context.Context, a *Attempt, base, diff string, valida
 		return review{}, false, err
 	}
 	payload := map[string]any{"issue": a.Issue, "diff": diff, "evidence": validated}
+	if a.Project.Config.ReviewCorrectionLimit == 1 {
+		// Review the full current context independently, without earlier
+		// reviewers' conclusions or the implementation's self-assessment.
+		files, err := a.contextFiles()
+		if err != nil {
+			return review{}, false, err
+		}
+		payload["files"] = files
+	}
 	instruction := "Independently inspect the actual diff against the issue and the validation result. Identify defects, missing acceptance coverage and interactions with existing behavior. Report important findings that should block readiness."
 	if depth == "quick" {
 		instruction = "Independently check the diff against the requested behavior and validation result. Report remaining defects and any acceptance criterion without evidence."

@@ -324,15 +324,26 @@ def pinned(path, pin):
 
 def check_driver(job, result):
     common = job["common"]
+    turns, limit = result["turns"], common["maxTurns"]
+    corrections = result.get("corrections", 0)
+    require(
+        type(limit) is int
+        and type(turns) is int
+        and type(corrections) is int
+        and (limit, corrections, turns) in ((3, 0, 3), (4, 0, 4), (7, 0, 4), (7, 1, 6), (7, 1, 7))
+        and (limit != 7 or "corrections" in result)
+        and ("rejectedCandidate" in result) == bool(corrections),
+        "invalid trial shape",
+    )
     require(
         "validate" not in job
         and job["files"] == ["repair.py"]
         and job["resultRef"] == "refs/heads/factory-result"
         and result["validation"] == "isolated-syntax"
-        and result["turns"] == result["maxTurns"] == common["maxTurns"]
+        and result["maxTurns"] == limit
         and result["timeoutSeconds"] == common["timeoutSeconds"]
         and result["requestedModel"] == common["model"]
-        and len(result["evidence"]) == len(set(result["evidence"])) == result["turns"] + 1
+        and len(result["evidence"]) == len(set(result["evidence"])) == turns + 1 + corrections
         and all(re.fullmatch("[a-f0-9]{64}", key) for key in result["evidence"]),
         "driver settings mismatch",
     )
@@ -345,28 +356,46 @@ def submitted(folder, job, mode):
         result = json.loads((folder / "incident-result.json").read_bytes())
         if result["status"] != "passed":
             require(result["status"] in ("held", "failed"), "unrecognized status")
-            return None, dict(status=result["status"], reason="runner", turns=result["turns"])
+            metadata = dict(status=result["status"], reason="runner", turns=result["turns"])
+            if job["common"]["maxTurns"] == 7:
+                require(
+                    type(result["corrections"]) is int and result["corrections"] in (0, 1),
+                    "invalid correction count",
+                )
+                metadata["corrections"] = result["corrections"]
+            return None, metadata
         check_driver(job, result)
         candidate = EVAL["revision"](repo, "refs/heads/factory-result")
+        corrections = result.get("corrections", 0)
         require(
             candidate
             and candidate == result["candidate"]
             and result["base"] == job["base"]
-            and result["turns"] in (3, 4)
-            and result["reviews"] == result["turns"] - 2,
+            and result["reviews"] == result["turns"] - 2 - corrections,
             "runner receipt mismatch",
         )
+        commits = [candidate]
+        if corrections:
+            rejected = result["rejectedCandidate"]
+            require(re.fullmatch("[a-f0-9]{40}", rejected), "invalid rejected candidate")
+            commits.insert(0, rejected)
+        parent = job["base"]
+        for commit in commits:
+            require(
+                git(repo, "rev-list", "--parents", "-n1", commit).stdout.decode().split() == [commit, parent],
+                "wrong candidate ancestry",
+            )
+            require(
+                git(repo, "diff", "--name-only", "--no-renames", parent, commit).stdout == b"repair.py\n"
+                and git(repo, "ls-tree", commit, "--", "repair.py").stdout.startswith(b"100644 blob "),
+                "candidate exceeds scope",
+            )
+            parent = commit
         require(
-            git(repo, "rev-list", "--parents", "-n1", candidate).stdout.decode().split()
-            == [candidate, job["base"]],
-            "wrong candidate ancestry",
+            git(repo, "diff", "--name-only", job["base"], candidate).stdout == b"repair.py\n",
+            "unchanged candidate",
         )
-        require(
-            git(repo, "diff", "--name-only", "--no-renames", job["base"], candidate).stdout == b"repair.py\n"
-            and git(repo, "ls-tree", candidate, "--", "repair.py").stdout.startswith(b"100644 blob "),
-            "candidate exceeds scope",
-        )
-        return git(repo, "show", candidate + ":repair.py").stdout, {
+        metadata = {
             k: result[k]
             for k in (
                 "candidate",
@@ -379,6 +408,9 @@ def submitted(folder, job, mode):
                 "elapsedSeconds",
             )
         }
+        if "corrections" in result:
+            metadata["corrections"] = corrections
+        return git(repo, "show", candidate + ":repair.py").stdout, metadata
     source = repo / "repair.py"
     require(
         not source.is_symlink() and source.is_file() and source.stat().st_size <= 65536,
@@ -545,7 +577,7 @@ def main():
         "--retired", action="store_true", help="run published regression requirements separately"
     )
     ready.add_argument("--model", required=True)
-    ready.add_argument("--turns", type=int, choices=(3, 4), default=4)
+    ready.add_argument("--turns", type=int, choices=(3, 4, 7), default=4)
     ready.add_argument("--timeout", type=int, default=300)
     ready.set_defaults(action=prepare)
     judge = commands.add_parser("grade")

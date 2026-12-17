@@ -271,7 +271,7 @@ def main():
         child.add_argument("--cases-sha256", required=True)
         child.set_defaults(action=action)
         if action is prepare:
-            child.add_argument("--turns", type=int, choices=(3, 4), default=4)
+            child.add_argument("--turns", type=int, choices=(3, 4, 7), default=4)
             child.add_argument("--timeout", type=int, default=450)
             child.add_argument("--model", required=True)
         if action is grade:

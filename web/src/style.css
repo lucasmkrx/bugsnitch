@@ -455,6 +455,67 @@ main#main-content {
 .work-action code {
   overflow-wrap: anywhere;
 }
+.correction-history {
+  container-type: inline-size;
+  margin: 12px 0 18px;
+  padding: 12px 15px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.correction-history h4,
+.correction-history ol {
+  margin: 0;
+  padding: 0;
+}
+.correction-history ol {
+  margin-top: 6px;
+  list-style: none;
+}
+.correction-history li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14rem 14rem 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 5px 12px;
+  padding: 7px 0 7px 20px;
+  font-family: var(--body-font);
+  color: var(--mute);
+}
+.correction-history li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: 4px;
+  height: 100%;
+  border-left: 1px solid var(--line);
+}
+.correction-history li::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border: 2px solid var(--mute);
+  border-radius: 50%;
+  background: var(--side);
+}
+.correction-history strong {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  color: var(--text);
+}
+.correction-history code {
+  font-weight: 500;
+}
+@container (max-width: 560px) {
+  .correction-history li {
+    grid-template-columns: 1fr;
+  }
+}
 .worker-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

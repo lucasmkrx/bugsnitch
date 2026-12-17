@@ -1,6 +1,6 @@
 # Bounded incident trials
 
-`scripts/incident-driver.py` takes an owner-selected incident and a disposable Python snapshot through the installed Bugsnitch CLI. A successful run leaves one reviewed commit under `refs/heads/factory-result`. A separate evaluator must still reproduce the incident on the base and grade the candidate against withheld tests. Keep both those tests and any reference patch outside the trial directory.
+`scripts/incident-driver.py` takes an owner-selected incident and a disposable Python snapshot through the installed Bugsnitch CLI. A successful run points the local result branch at the reviewed candidate under `refs/heads/factory-result`. A separate evaluator must still reproduce the incident on the base and grade the candidate against withheld tests. Keep both those tests and any reference patch outside the trial directory.
 
 ## Offline check
 
@@ -54,11 +54,14 @@ FACTORY_JOB="$PWD/../job.json" python3 -I -B /absolute/path/to/scripts/incident-
 ```
 
 - Select 1–32 tracked Python files. Each must be nonempty UTF-8 text up to 65,536 bytes, with at most 128 KiB of combined source. Only replacement edits are allowed. The runner receives the selected files and criteria, then the diff and validation evidence for review.
-- Set `maxTurns` to 3 for plan, implementation and independent review, or 4 for an additional independent challenge. Every app-server launch consumes a permit, including failed connections. No review correction or retry proceeds automatically. The wall-clock limit is 1–900 seconds across the run. Give an outer supervisor a few extra seconds for group teardown and receipt writing.
+- Set `maxTurns` to 3 for plan, implementation and independent review, or 4 for an additional independent challenge. Every app-server launch consumes a permit, including failed connections. These two modes return a hold on an important finding. The wall-clock limit is 1–900 seconds across the run. Give an outer supervisor a few extra seconds for group teardown and receipt writing.
+- Set `maxTurns` to 7 to allow one correction. A clean run uses four calls. A rejection in the first review followed by a successful correction uses six. A rejection in the second review followed by a successful correction uses seven. Each revision must pass the same validator. The corrected candidate needs two new, independent reviews. A second rejection ends the run with a hold. The deadline covers the entire attempt, including the correction.
 - By default, a trusted adapter exports only selected source bytes and checks Python compilation inside the same OS sandbox used by the factory evaluator. It checks the base before model use and the candidate before review. It never imports candidate modules. To substitute a public check, provide a top-level `validate` argument vector starting with an absolute executable outside the snapshot. Bugsnitch runs that command in its native isolated validator. Its arguments can be visible to reviewers. Keep private tests and credentials out of those arguments.
 - The driver uses a fresh Bugsnitch profile, excludes API keys from the child environment and accepts only the signed-in Codex adapter. A local `gh` shim serves the single issue GET. The private clone has a disabled push URL. The driver invokes no publication, pull request, merge or deployment command.
 
 ## Evidence
+
+In seven-turn mode, `corrections` counts committed corrections. A successful corrected result names its parent in `rejectedCandidate`. The branch contains both commits and the original root. Each commit must stay within scope. The reviewer who rejected the first version cannot approve its replacement. Both rounds of validation and review contribute artifact hashes to the receipt. A fresh pass without a correction proves only that the new attempt passed. Measure it separately from a successful repair of a rejected version.
 
 The driver creates `incident-result.json` beside the job exactly once. Use a new directory for each trial. The JSON includes the job limits, attempt and commit IDs, runner and launcher digests, validation mode, artifact digests for passing candidates, turn and review counts, elapsed seconds and the runner's metered per-model token totals. The launcher digest identifies the actual executable file supplied, which can be the npm launcher. These local receipts do not independently attest to the provider or its billing.
 

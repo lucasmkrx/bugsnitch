@@ -10,6 +10,12 @@ import (
 	"testing"
 )
 
+func TestShutdownImmediatelyAfterListenerAnnouncement(t *testing.T) {
+	// The fixture waits for the listening record. Returning immediately sends
+	// SIGTERM via its cleanup and requires a graceful exit without any request.
+	fixtureWithWeb(t, t.TempDir())
+}
+
 func TestDashboardServesRegisteredAssetsAndNavigation(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0700); err != nil {

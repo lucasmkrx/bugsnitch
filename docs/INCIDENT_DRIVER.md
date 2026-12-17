@@ -59,7 +59,17 @@ FACTORY_JOB="$PWD/../job.json" python3 -I -B /absolute/path/to/scripts/incident-
 - By default, a trusted adapter exports only selected source bytes and checks Python compilation inside the same OS sandbox used by the factory evaluator. It checks the base before model use and the candidate before review. It never imports candidate modules. To substitute a public check, provide a top-level `validate` argument vector starting with an absolute executable outside the snapshot. Bugsnitch runs that command in its native isolated validator. Its arguments can be visible to reviewers. Keep private tests and credentials out of those arguments.
 - The driver uses a fresh Bugsnitch profile, excludes API keys from the child environment and accepts only the signed-in Codex adapter. A local `gh` shim serves the single issue GET. The private clone has a disabled push URL. The driver invokes no publication, pull request, merge or deployment command.
 
+## Reproduce a public failure before spending turns
+
+Use [schema 2 preparation](INCIDENT_BATCH.md#grade-a-private-list-of-public-historical-failures) to create a seven-turn job with `behaviorSha256`. The worker sees a public example in the ticket. A separate `behavior.json` binds that example to the original package, selected definitions and allowed interface changes. The driver copies the verified bundle outside the checkout. Keep the private probe and reference fix in evaluator storage.
+
+Before invoking the model, the same check must reproduce the failure twice on the base. Each edit is inserted into the original package and tested in a new OS sandbox. Exit 40 means two matching exception types. Exit 41 means the edit failed integration. A timeout, missing observation, unstable failure or damaged bundle cannot authorize recovery. The trusted adapter reserves these codes. An arbitrary custom validator cannot request this retry.
+
+On the first such rejection after two calls, the driver can start one new plan from the original commit. It sends only a fixed explanation of the failure and shares the original clock and call limit. The replacement must pass validation and two reviews. Further rejections stop the attempt. A first edit that passes validation can still use the review correction described above. These are separate paths with a single shared correction budget.
+
 ## Evidence
+
+For `isolated-behavior` jobs the receipt identifies the bundle. When `validationRetry` is present it records the first attempt, rejected commit, reason and evidence hashes. The replacement commit descends directly from the original base. Usage includes both attempts. Count a recovery only after an independent grader accepts the result. A clean pass provides no evidence of recovery from rejection.
 
 In seven-turn mode, `corrections` counts committed corrections. A successful corrected result names its parent in `rejectedCandidate`. The branch contains both commits and the original root. Each commit must stay within scope. The reviewer who rejected the first version cannot approve its replacement. Both rounds of validation and review contribute artifact hashes to the receipt. A fresh pass without a correction proves only that the new attempt passed. Measure it separately from a successful repair of a rejected version.
 

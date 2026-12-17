@@ -76,11 +76,57 @@ function executionLabel(a: { state: string; connection: string }) {
     ? "State unknown"
     : attemptStateLabel(a.state);
 }
-function CorrectionHistory({ evidence }: { evidence?: StageEvidence[] | null }) {
+function reportedBehavior(stage: StageEvidence) {
+  const { behaviorChecks: count, behaviorOutcome, exitCode } = stage;
+  // Generic validators can return these same codes. Require a complete
+  // report from a registered adapter before interpreting any exit status.
+  if (
+    stage.phase !== "validate" ||
+    !stage.candidateSha ||
+    count == null ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 32
+  )
+    return;
+  if (behaviorOutcome === "passed" && exitCode === 0)
+    return { count, mismatch: false };
+  if (
+    behaviorOutcome === "behavior_mismatch" &&
+    exitCode != null &&
+    Number.isInteger(exitCode) &&
+    exitCode >= 40 &&
+    exitCode < 40 + count
+  )
+    return { count, mismatch: true };
+}
+type BehaviorReport = ReturnType<typeof reportedBehavior>;
+function BehaviorEvidence({ report }: { report: BehaviorReport }) {
+  if (!report) return null;
+  const { count, mismatch } = report;
+  const checks = count === 1 ? "check" : "checks";
+  return (
+    <span className="behavior-evidence">
+      <Badge tone={mismatch ? "warn" : "success"}>
+        {mismatch ? "Behavior mismatch" : `${count} behavior ${checks} passed`}
+      </Badge>
+      <small>
+        {mismatch ? `${count} registered ${checks} · ` : ""}
+        Reported by runner
+      </small>
+    </span>
+  );
+}
+function CorrectionHistory({
+  evidence,
+}: {
+  evidence?: StageEvidence[] | null;
+}) {
   if (!evidence?.length) return null;
   const revisions: {
     sha: string;
     exit?: number;
+    behavior?: BehaviorReport;
     reviews: number;
     findings: number;
   }[] = [];
@@ -94,6 +140,7 @@ function CorrectionHistory({ evidence }: { evidence?: StageEvidence[] | null }) 
       // Only reviews following this revision's latest validation count.
       if (stage.phase === "validate") {
         current.exit = stage.exitCode;
+        current.behavior = reportedBehavior(stage);
         current.reviews = current.findings = 0;
       } else if (stage.phase === "review" && current.exit === 0) {
         current.reviews++;
@@ -101,36 +148,41 @@ function CorrectionHistory({ evidence }: { evidence?: StageEvidence[] | null }) 
       }
     }
   }
-  const start = revisions.findIndex((r) => r.findings > 0);
+  const start = revisions.findIndex(
+    (r) => r.findings > 0 || r.behavior?.mismatch,
+  );
   if (start < 0 || start === revisions.length - 1) return null;
   return (
     <section className="correction-history" aria-labelledby="correction-title">
       <h4 id="correction-title">Correction history</h4>
       <ol>
-        {revisions.slice(start).map(({ sha, exit, reviews, findings }, i) => (
-          <li key={i + ":" + sha}>
-            <strong>
-              {i ? "Revision " + i : "Candidate"}
-              <code title={sha}>{sha.slice(0, 10)}</code>
-            </strong>
-            <span>
-              {exit == null
-                ? "No validation result"
-                : "Validation exit " + exit}
-              {exit === 0 && (
-                <>
-                  {" "}
-                  · {reviews} {reviews === 1 ? "review" : "reviews"}
-                </>
+        {revisions
+          .slice(start)
+          .map(({ sha, exit, behavior, reviews, findings }, i) => (
+            <li key={i + ":" + sha}>
+              <strong>
+                {i ? "Revision " + i : "Candidate"}
+                <code title={sha}>{sha.slice(0, 10)}</code>
+              </strong>
+              <span>
+                {exit == null
+                  ? "No validation result"
+                  : "Validation exit " + exit}
+                {exit === 0 && (
+                  <>
+                    {" "}
+                    · {reviews} {reviews === 1 ? "review" : "reviews"}
+                  </>
+                )}
+              </span>
+              {findings > 0 && (
+                <Badge tone="warn">
+                  {findings} important {findings === 1 ? "finding" : "findings"}
+                </Badge>
               )}
-            </span>
-            {findings > 0 && (
-              <Badge tone="warn">
-                {findings} important {findings === 1 ? "finding" : "findings"}
-              </Badge>
-            )}
-          </li>
-        ))}
+              <BehaviorEvidence report={behavior} />
+            </li>
+          ))}
       </ol>
     </section>
   );
@@ -591,6 +643,7 @@ export function Views({
                     <summary>
                       {human(e.phase)}{" "}
                       {e.exitCode != null ? "· Exit " + e.exitCode : ""}
+                      <BehaviorEvidence report={reportedBehavior(e)} />
                     </summary>
                     <Detail
                       pairs={[

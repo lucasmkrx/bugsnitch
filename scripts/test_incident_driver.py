@@ -70,6 +70,10 @@ for line in sys.stdin:
     if "complete UTF-8 replacement" in directive:
         path = "LICENSE" if mode == "scope" else "repair.py"
         content = "invalid =\n" if mode == "syntax" else "def minutes(s): return s // 60\n"
+        if mode == "behavior-repeat" or (mode == "behavior" and "public behavior check failed twice" not in prompt):
+            content = "def minutes(s): return s // 61\n"
+        if mode == "interface" and "first edit violated" not in prompt:
+            content = "def minutes(s, extra=None): return s // 60\n"
         if mode in ("first", "second", "repeat") and "private finding" not in prompt:
             content = "def minutes(s): return s // 61\n"
         answer = json.dumps({"summary": "private patch", "edits": [{"path": path, "content": content}]})
@@ -151,6 +155,54 @@ class Driver(unittest.TestCase):
 
     def test_explicit_opt_in(self):
         self.assertIsNone(self.run_job(opt_in=False, status=2))
+
+    def with_behavior(self, probe="assert V(60) == 1"):
+        adapter = runpy.run_path(str(SCRIPT.with_name("incident-behavior.py")))
+        case = dict(source="semver.py", definitions=["minutes"], project="python-semver", publicProbe=probe,
+                    probe="HIDDEN_TEXT", reference="HIDDEN_TEXT")
+        base = {"semver.py": (self.repo / "repair.py").read_bytes() + b"\nVersionInfo = minutes\n"}
+        bundle = self.folder / "behavior.json"
+        bundle.write_text(json.dumps(adapter["prepare"](case, base)))
+        self.assertNotIn("HIDDEN_TEXT", bundle.read_text())
+        self.job["behaviorSha256"] = driver.digest(bundle)
+        self.job["common"]["maxTurns"] = 7
+        return bundle
+
+    def test_behavior_before_review(self):
+        self.with_behavior()
+        row = self.run_job()
+        self.assertEqual((row["validation"], row["turns"]), ("isolated-behavior", 4))
+        self.assertNotIn("validationRetry", row)
+
+    def test_behavior_retry(self):
+        self.with_behavior()
+        row = self.run_job("behavior")
+        self.assertEqual((row["validationRetry"]["reason"], row["turns"], row["reviews"]), ("public_mismatch", 6, 2))
+        self.assertEqual(row["unmeteredTurns"], 0)
+        self.assertEqual(sum(r["inputTokens"] for r in row["models"]), 41 * 6)
+        h = runpy.run_path(str(SCRIPT.with_name("historical-pilot.py")))
+        h["submitted"](self.folder, self.job, "bugsnitch")
+        for field in ("behaviorSha256", "validationRetry"):
+            with self.assertRaises((KeyError, ValueError)):
+                h["check_driver"](self.job, {k: v for k, v in row.items() if k != field})
+
+    def test_behavior_retry_invalid_interface(self):
+        self.with_behavior()
+        row = self.run_job("interface")
+        self.assertEqual(row["validationRetry"]["reason"], "invalid_interface")
+
+    def test_behavior_repeat_stops_before_review(self):
+        self.with_behavior()
+        row = self.run_job("behavior-repeat", status=1)
+        self.assertEqual((row["turns"], row["reviews"], row["reason"]), (4, 0, "behavior_validation"))
+
+    def test_behavior_tamper_stops_before_model(self):
+        self.with_behavior().write_text("{}")
+        self.assertEqual(self.run_job(status=1)["turns"], 0)
+
+    def test_behavior_passing_base_stops_before_model(self):
+        self.with_behavior("assert V(0) == 0")
+        self.assertEqual(self.run_job(status=1)["turns"], 0)
 
     def test_reject_invalid_limits_before_spend(self):
         self.job["common"]["maxTurns"] = 5

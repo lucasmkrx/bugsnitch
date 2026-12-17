@@ -58,7 +58,7 @@ def files(sources, case):
     return {name: blob(parent, name) for name in paths}, blob(fixed, source), license_text
 
 
-def check(case, base, source):
+def check(case, base, source, supervised=False):
     with tempfile.TemporaryDirectory(prefix="regression-") as tmp:
         root = Path(tmp).resolve()
         for name, raw in {**base, case["source"]: source}.items():
@@ -80,7 +80,7 @@ def check(case, base, source):
             + ")\nexcept Exception as error:\n    print(json.dumps({'error':type(error).__name__}))\nelse:\n    print(json.dumps({'error':None}))\n"
         )
         (root / "oracle.py").write_text(harness)
-        result = H["EVAL"]["run_oracle"](root, {})
+        result = H["EVAL"]["run_oracle"](root, {}, supervised=supervised)
         require(
             isinstance(result, dict)
             and set(result) == {"error"}
@@ -90,13 +90,104 @@ def check(case, base, source):
         return result["error"]
 
 
+def allowances(case):
+    changes = case.get("interfaceChanges", [])
+    require(isinstance(changes, list) and len(changes) <= 8, "invalid interface allowances")
+    for change in changes:
+        require(isinstance(change, str), "invalid interface allowance")
+        owner, dot, field = change.partition(".")
+        require(owner in case["definitions"] and owner.isidentifier(), "unknown interface target")
+        if dot:
+            require(
+                field.isidentifier() and (field == "__init__" or not field.startswith("__")),
+                "invalid member allowance",
+            )
+        else:
+            require(owner.startswith("_") and not owner.startswith("__"), "expected a private helper")
+    require(len(changes) == len(set(changes)), "repeated interface allowance")
+    return changes
+
+
+def declaration(cls, field):
+    """Only a single, direct field declaration or the constructor can be optional."""
+    entries = []
+    for node in cls.body:
+        if isinstance(node, ast.FunctionDef) and field == "__init__" and node.name == field:
+            entries.append(node)
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+            if isinstance(node.targets[0], ast.Name) and node.targets[0].id == field:
+                entries.append(node)
+        elif (
+            isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == field
+        ):
+            entries.append(node)
+    require(len(entries) <= 1, "duplicate optional declaration")
+    return entries[0] if entries else None
+
+
+def compatible(original, patch, changes):
+    """Project away just the approved differences, then compare the strict interface."""
+    old, new = ast.parse(original.decode()), ast.parse(patch.decode())
+    old_defs, new_defs = ({getattr(node, "name", None): node for node in tree.body} for tree in (old, new))
+    for change in changes:
+        owner, dot, field = change.partition(".")
+        before, after = old_defs[owner], new_defs[owner]
+        if not dot:
+            # A named private helper may gain one ordinary required parameter.
+            require(
+                isinstance(before, ast.FunctionDef) and isinstance(after, ast.FunctionDef), "not a helper"
+            )
+            previous = {arg.arg for arg in before.args.args}
+            extra = [a for a in after.args.args if a.arg not in previous]
+            if extra:
+                require(len(extra) == 1 and extra[0].annotation is None, "invalid helper parameter")
+                require(
+                    after.args.args.index(extra[0]) < len(after.args.args) - len(after.args.defaults),
+                    "extra parameter must be required",
+                )
+                after.args.args.remove(extra[0])
+            continue
+        require(isinstance(before, ast.ClassDef) and isinstance(after, ast.ClassDef), "not a class")
+        prior, current = declaration(before, field), declaration(after, field)
+        if prior is None and current is not None:
+            if field == "__init__":
+                require(isinstance(current, ast.FunctionDef), "invalid constructor")
+                current.body = []
+                expected = ast.parse("def __init__(self): pass").body[0]
+                expected.body = []
+                require(ast.dump(current) == ast.dump(expected), "constructor must take only self")
+            else:
+                require(field.startswith("_") and isinstance(current, ast.Assign), "expected a private field")
+            after.body.remove(current)
+        elif prior is not None and current is None:
+            require(field != "__init__", "cannot remove constructor")
+            before.body.remove(prior)
+        for cls in (before, after):
+            if not cls.body:
+                cls.body.append(ast.Pass())
+    return H["interface"](ast.unparse(old).encode()) == H["interface"](ast.unparse(new).encode())
+
+
+def integrate_case(case, old, patch):
+    """No reference code or private test is required by the public validator."""
+    changes = allowances(case)
+    if not changes:
+        return H["integrate"](old, case["definitions"], patch)
+    return H["integrate"](old, case["definitions"], patch, compare=lambda a, b: compatible(a, b, changes))
+
+
 def calibrate(case, sources):
-    base, reference, license_text = files(sources, case)
+    base, reference, _ = files(sources, case)
+    return calibrate_sources(case, base, reference)
+
+
+def calibrate_sources(case, base, reference):
     old = base[case["source"]]
     fragment = H["fragment"](old, case["definitions"])
-    require(fragment != H["fragment"](reference, case["definitions"]), "unchanged selection")
+    excerpt = H["fragment"](reference, case["definitions"])
+    require(fragment != excerpt, "unchanged selection")
     red, green = check(case, base, old), check(case, base, reference)
-    return dict(
+    record = dict(
         before=red,
         after=green,
         inputSha256=sha(old),
@@ -105,15 +196,81 @@ def calibrate(case, sources):
         fragmentSha256=sha(fragment),
         reproduced=bool(red and not green),
     )
+    if "publicProbe" in case:
+        public = dict(case, probe=case["publicProbe"])
+        record.update(
+            publicBefore=check(public, base, old),
+            publicAfter=check(public, base, reference),
+            publicTestSha256=sha(public["probe"].encode()),
+            excerptSha256=sha(excerpt),
+        )
+        # A green upstream file is insufficient when the missing behavior
+        # depends on an edit outside the actual worker's assignment.
+        try:
+            assembled = integrate_case(case, old, excerpt)
+        except (ValueError, SyntaxError):
+            return dict(record, reproduced=False, excerptError="invalid_edit")
+        record.update(
+            excerptAfter=check(case, base, assembled),
+            publicExcerptAfter=check(public, base, assembled),
+        )
+        record["reproduced"] = bool(
+            record["reproduced"]
+            and record["publicBefore"]
+            and all(record[k] is None for k in ("publicAfter", "excerptAfter", "publicExcerptAfter"))
+        )
+    return record
 
 
 def cases(args):
     manifest = H["pinned"](args.cases, args.cases_sha256)
     rows = manifest["cases"]
-    require(manifest["schema"] == 1 and 0 < len(rows) <= 99, "invalid case set")
-    require([r["id"] for r in rows] == [f"P{i:02d}" for i in range(1, len(rows) + 1)], "invalid case IDs")
+    schema = manifest["schema"]
+    require(
+        type(schema) is int and schema in (1, 2) and isinstance(rows, list) and 0 < len(rows) <= 99,
+        "invalid case set",
+    )
+    ids = [r["id"] for r in rows]
+    if schema == 1:
+        require(ids == [f"P{i:02d}" for i in range(1, len(rows) + 1)], "invalid case IDs")
+        require(
+            all("publicProbe" not in r and "interfaceChanges" not in r for r in rows),
+            "behavior profiles require schema 2",
+        )
+    else:
+        require(
+            all(re.fullmatch(r"[FP](?:0[1-9]|[1-9][0-9])", key) for key in ids)
+            and ids == sorted(set(ids))
+            and len({key[0] for key in ids}) == 1,
+            "expected an ordered fresh or regression cohort",
+        )
+        for case in rows:
+            definitions = case["definitions"]
+            require(
+                isinstance(definitions, list)
+                and 0 < len(definitions) <= 32
+                and all(isinstance(name, str) and name.isidentifier() for name in definitions)
+                and len(set(definitions)) == len(definitions),
+                "invalid definition list",
+            )
+            allowances(case)
+            public, private = case.get("publicProbe"), case.get("probe")
+            require(
+                isinstance(public, str)
+                and public.strip()
+                and len(public.encode()) <= 1600
+                and isinstance(private, str)
+                and private.strip()
+                and ast.dump(ast.parse(public)) != ast.dump(ast.parse(private)),
+                "expected distinct probes",
+            )
     require(len({r["reference"] for r in rows}) == len(rows), "reused fix")
     return rows
+
+
+def behavior(case, base):
+    adapter = runpy.run_path(str(Path(__file__).with_name("incident-behavior.py")))
+    return adapter["prepare"](case, base)
 
 
 def prepare(args):
@@ -122,13 +279,27 @@ def prepare(args):
         0 < args.timeout <= 900 and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", args.model),
         "bad settings",
     )
+    public = "publicProbe" in rows[0]
+    if public:
+        require(args.turns == 7, "public checks require seven-turn mode")
+        # Do not create even one worker checkout until all reference
+        # excerpts clear the same restrictions and both sets of probes.
+        for case in rows:
+            require(calibrate(case, args.sources)["reproduced"], "case failed behavioral calibration")
     args.output.mkdir(mode=0o700, parents=True)
     jobs = []
     for case in rows:
         base, _, license_text = files(args.sources, case)
         jobs.append(
             H["initialize"](
-                args.output / case["id"], case, base, license_text, args.model, args.turns, args.timeout
+                args.output / case["id"],
+                case,
+                base,
+                license_text,
+                args.model,
+                args.turns,
+                args.timeout,
+                behavior=behavior(case, base) if public else None,
             )
         )
     schedule = args.output / "schedule.json"
@@ -149,7 +320,7 @@ def replay(args):
     write(
         report,
         dict(
-            schema=1,
+            schema=2 if "publicBefore" in rows[0] else 1,
             platform=sys.version.split()[0],
             manifest=args.cases_sha256,
             rows=rows,
@@ -168,7 +339,7 @@ def validate_inputs(args, rows):
     require(
         schedule["schema"] == 2
         and schedule["disclosed"] is False
-        and controls["schema"] == 1
+        and controls["schema"] == (2 if "publicProbe" in rows[0] else 1)
         and schedule["manifest"] == controls["manifest"] == args.cases_sha256
         and controls["platform"] == sys.version.split()[0]
         and controls["reproduced"] == len(rows)
@@ -196,13 +367,28 @@ def grade_one(args, case, scheduled, control):
         and control["testSha256"] == sha(case["probe"].encode()),
         "invalid control",
     )
-    if not (folder / "incident-result.json").exists():
+    require(("behaviorSha256" in job) == ("publicProbe" in case), "wrong validation mode")
+    receipt = folder / "incident-result.json"
+    require(not receipt.is_symlink(), "linked receipt")
+    if "publicProbe" not in case and not receipt.exists():
         return dict(status="unknown", reason="missing_receipt")
-    require(not (folder / "incident-result.json").is_symlink(), "linked receipt")
-    patch, metadata = H["submitted"](folder, job, "bugsnitch")
-    if patch is None:
-        return metadata
     base, reference, _ = files(args.sources, case)
+    if "publicProbe" in case:
+        bundle = H["pinned"](folder / "behavior.json", job["behaviorSha256"])
+        expected = behavior(case, base)
+        expected_bytes = (json.dumps(expected, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+        require(
+            bundle == expected
+            and job["behaviorSha256"] == sha(expected_bytes)
+            and job["common"]["maxTurns"] == 7
+            and control["publicBefore"]
+            and control["publicAfter"] is None
+            and control["publicExcerptAfter"] is None
+            and control["excerptAfter"] is None
+            and control["publicTestSha256"] == sha(case["publicProbe"].encode())
+            and control["excerptSha256"] == sha(H["fragment"](reference, case["definitions"])),
+            "behavior controls or bundle changed",
+        )
     old = base[case["source"]]
     require(
         control["inputSha256"] == sha(old)
@@ -212,13 +398,20 @@ def grade_one(args, case, scheduled, control):
         == sha(H["fragment"](old, case["definitions"])),
         "mismatched control",
     )
+    if not receipt.exists():
+        return dict(status="unknown", reason="missing_receipt")
+    patch, metadata = H["submitted"](folder, job, "bugsnitch")
+    if patch is None:
+        return metadata
     metadata.update(fragmentSha256=sha(patch))
     if sha(patch) == scheduled["fragmentSha256"]:
         return dict(metadata, status="failed", reason="unchanged")
     try:
-        candidate = H["integrate"](old, case["definitions"], patch)
+        candidate = integrate_case(case, old, patch)
     except (ValueError, UnicodeError, SyntaxError):
         return dict(metadata, status="failed", reason="invalid_edit")
+    if "publicProbe" in case and check(dict(case, probe=case["publicProbe"]), base, candidate) is not None:
+        return dict(metadata, status="failed", reason="public_regression", moduleSha256=sha(candidate))
     outcome = check(case, base, candidate)
     return dict(
         metadata,
@@ -238,7 +431,9 @@ def grade(args):
         except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError) as exc:
             result = dict(status="unknown", reason=type(exc).__name__)
         rows.append(dict(id=case["id"], **result))
-    counts = {name: sum(r["status"] == name for r in rows) for name in ("passed", "failed", "held", "unknown")}
+    counts = {
+        name: sum(r["status"] == name for r in rows) for name in ("passed", "failed", "held", "unknown")
+    }
     report = args.output / "report.json"
     write(
         report,
@@ -286,5 +481,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, TypeError, KeyError, SyntaxError, OSError, subprocess.SubprocessError) as exc:
         sys.exit("Corpus incomplete: " + type(exc).__name__)

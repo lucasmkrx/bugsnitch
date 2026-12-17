@@ -65,6 +65,8 @@ export interface StageEvidence {
   candidateSha?: string;
   changedFiles: number;
   exitCode?: number;
+  behaviorOutcome?: "passed" | "behavior_mismatch";
+  behaviorChecks?: number;
   importantFindings: number;
   minorFindings: number;
 }

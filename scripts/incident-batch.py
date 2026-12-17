@@ -75,12 +75,18 @@ def runtime(args):
     if not args.allow_live and not (args.binary or args.codex or args.rates):
         return None
     require(args.binary and args.codex, "missing_binary")
-    return dict(
+    tools = dict(
         driverSha256=sha(DRIVER.read_bytes()),
         runnerSha256=executable(args.binary, args.jobs),
         launcherSha256=executable(args.codex, args.jobs),
         ratesSha256=read(args.rates)[1] if args.rates else None,
     )
+    if any(args.jobs.glob("*/behavior.json")):
+        tools["behaviorTools"] = {
+            name: sha((HERE / name).read_bytes())
+            for name in ("incident-behavior.py", "pilot-corpus.py", "historical-pilot.py", "factory-eval.py")
+        }
+    return tools
 
 
 def validate(folder, item, rates):
@@ -90,8 +96,13 @@ def validate(folder, item, rates):
     job, _ = read(folder / "job.json")
     common = job["common"]
     ticket = job["ticket"]
+    expected = {"base", "repository", "common", "ticket", "files", "resultRef"}
+    if "behaviorSha256" in job:
+        expected.add("behaviorSha256")
+        require(common["maxTurns"] == 7 and
+                read(folder / "behavior.json", 8 << 20)[1] == job["behaviorSha256"], "behavior_changed")
     require(
-        set(job) == {"base", "repository", "common", "ticket", "files", "resultRef"}
+        set(job) == expected
         and job["repository"] == str(repo)
         and job["files"] == ["repair.py"]
         and job["resultRef"] == "refs/heads/factory-result"

@@ -3,6 +3,7 @@ package transport
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -85,6 +86,57 @@ func TestWorkflowReasonUpgradeAndLegacyReplay(t *testing.T) {
 	var reason string
 	if err := s.DB.QueryRow("SELECT reason_code FROM attempt_reports WHERE id=$1", report.ID).Scan(&reason); err != nil || reason != protocol.PlanReviewRequired {
 		t.Fatalf("stored reason = %q, %v", reason, err)
+	}
+}
+
+func TestDeviceBehaviorEvidenceUpgradeAndLegacyReplay(t *testing.T) {
+	s := fixture(t)
+	owner := login(t, s)
+	token, _, report := runningDevice(t, owner)
+	rejected, fixed := strings.Repeat("b", 40), strings.Repeat("c", 40)
+	mismatch, pass := 41, 0
+	report.Version++
+	report.Phase, report.CandidateSHA = "review", fixed
+	report.Evidence = []protocol.StageEvidence{
+		{Phase: "implement", CandidateSHA: rejected},
+		{Phase: "validate", CandidateSHA: rejected, ExitCode: &mismatch},
+		{Phase: "implement", CandidateSHA: fixed},
+		{Phase: "validate", CandidateSHA: fixed, ExitCode: &pass},
+	}
+	send := func(want int) {
+		t.Helper()
+		status, result := owner.req(t, "POST", "/api/v1/device/sync", protocol.Sync{
+			Protocol: 1, Attempts: []protocol.Attempt{report},
+		}, token)
+		if status != want || want == 200 && result["behaviorEvidence"] != true {
+			t.Fatalf("sync: %d %v", status, result)
+		}
+	}
+	send(200)
+	legacy := report.Evidence
+	report.Evidence = append([]protocol.StageEvidence(nil), legacy...)
+	report.Evidence[1].BehaviorOutcome, report.Evidence[1].BehaviorChecks = "behavior_mismatch", 2
+	report.Evidence[3].BehaviorOutcome, report.Evidence[3].BehaviorChecks = "passed", 2
+	send(200)
+	send(200)
+	report.Evidence[1].BehaviorChecks, report.Evidence[3].BehaviorChecks = 3, 3
+	send(409)
+	report.Evidence[3].BehaviorChecks = 2
+	send(400)
+	report.Evidence = legacy
+	send(200)
+	report.Evidence[3].Phase = "review"
+	send(409)
+	status, state := owner.req(t, "GET", "/api/v1/state", nil, "")
+	data, err := json.Marshal(state["attempts"])
+	var attempts []protocol.Attempt
+	if status != 200 || err != nil || json.Unmarshal(data, &attempts) != nil || len(attempts) != 1 || len(attempts[0].Evidence) != 4 {
+		t.Fatal("missing stored evidence", status, err)
+	}
+	stages := attempts[0].Evidence
+	if stages[1].BehaviorOutcome != "behavior_mismatch" || stages[1].BehaviorChecks != 2 || stages[1].CandidateSHA != rejected ||
+		stages[3].BehaviorOutcome != "passed" || stages[3].BehaviorChecks != 2 || stages[3].CandidateSHA != fixed {
+		t.Fatal("stage evidence changed on replay", stages)
 	}
 }
 

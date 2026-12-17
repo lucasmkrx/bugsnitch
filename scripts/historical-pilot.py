@@ -223,11 +223,13 @@ def interface(data):
     return ast.dump(module)
 
 
-def integrate(data, names, patch):
+def integrate(data, names, patch, *, compare=None):
     require(0 < len(patch) <= 65536 and b"\0" not in patch, "invalid patch")
     lines, defs = boundaries(data, names)
     changed, spans = boundaries(patch, names)
-    require(interface(fragment(data, names)) == interface(patch), "public interface changed")
+    original = fragment(data, names)
+    require(compare(original, patch) if compare is not None else interface(original) == interface(patch),
+            "public interface changed")
     require(
         [getattr(n, "name", None) for n in ast.parse(patch.decode()).body] == names, "unexpected top-level code"
     )
@@ -244,7 +246,7 @@ def settings(job):
     return sha(json.dumps({k: v for k, v in job.items() if k != "repository"}, sort_keys=True).encode())
 
 
-def initialize(folder, case, base, license_text, model, turns, seconds):
+def initialize(folder, case, base, license_text, model, turns, seconds, *, behavior=None):
     folder.mkdir(mode=0o700, parents=True)
     repo = (folder / "repo").resolve()
     repo.mkdir(mode=0o700)
@@ -272,6 +274,26 @@ def initialize(folder, case, base, license_text, model, turns, seconds):
         common=dict(maxTurns=turns, timeoutSeconds=seconds, model=model),
         resultRef="refs/heads/factory-result",
     )
+    if behavior is not None:
+        require(turns == 7, "public behavior jobs require seven-turn mode")
+        changes = behavior["interfaceChanges"]
+        scope = "Keep the original class fields, decorators and signatures."
+        if changes:
+            scope = "Preserve the interface except for these approved declarations: " + ", ".join(changes) + "."
+            scope += (" A named private helper can gain one required positional parameter."
+                      " A new constructor must take only self. Preserve existing decorators.")
+        ticket["criteria"][1] = (
+            "Edit only the supplied Python definitions in place and in order. " + scope
+            + " The enclosing module supplies existing globals. Preserve unrelated behavior."
+            " No added top-level imports, tests or helpers. Local standard library imports are allowed."
+        )
+        ticket["criteria"].append(
+            "The validator reintegrates the excerpt in the original package and runs this public example. "
+            "V is the semver version class. Review the actual code beyond this example.\n" + behavior["publicProbe"]
+        )
+        require(all(len(c.encode()) <= 2048 for c in ticket["criteria"]), "oversized criterion")
+        write(folder / "behavior.json", behavior)
+        job["behaviorSha256"] = sha((folder / "behavior.json").read_bytes())
     write(folder / "job.json", job)
     return {
         "id": case["id"],
@@ -326,6 +348,27 @@ def check_driver(job, result):
     common = job["common"]
     turns, limit = result["turns"], common["maxTurns"]
     corrections = result.get("corrections", 0)
+    behavioral = "behaviorSha256" in job
+    retry = "validationRetry" in result
+    if behavioral:
+        require(
+            limit == 7 and re.fullmatch("[0-9a-f]{64}", job["behaviorSha256"])
+            and job["behaviorSha256"] == result["behaviorSha256"],
+            "wrong public behavior check",
+        )
+    if retry:
+        first = result["validationRetry"]
+        require(
+            behavioral and turns == 6 and corrections == 0
+            and first["reason"] in ("public_mismatch", "invalid_interface")
+            and re.fullmatch("[a-f0-9]{32}", first["attempt"]) and first["attempt"] != result["attempt"]
+            and re.fullmatch("[a-f0-9]{40}", first["candidate"])
+            and first["candidate"] not in (job["base"], result["candidate"])
+            and len(first["evidence"]) == 3 and len(set(first["evidence"] + result["evidence"])) == 8
+            and all(re.fullmatch("[a-f0-9]{64}", key) for key in first["evidence"]),
+            "invalid behavioral retry",
+        )
+        turns -= 2
     require(
         type(limit) is int
         and type(turns) is int
@@ -339,7 +382,7 @@ def check_driver(job, result):
         "validate" not in job
         and job["files"] == ["repair.py"]
         and job["resultRef"] == "refs/heads/factory-result"
-        and result["validation"] == "isolated-syntax"
+        and result["validation"] == ("isolated-behavior" if behavioral else "isolated-syntax")
         and result["maxTurns"] == limit
         and result["timeoutSeconds"] == common["timeoutSeconds"]
         and result["requestedModel"] == common["model"]
@@ -371,7 +414,7 @@ def submitted(folder, job, mode):
             candidate
             and candidate == result["candidate"]
             and result["base"] == job["base"]
-            and result["reviews"] == result["turns"] - 2 - corrections,
+            and result["reviews"] == result["turns"] - 2 - corrections - 2 * ("validationRetry" in result),
             "runner receipt mismatch",
         )
         commits = [candidate]
@@ -410,6 +453,8 @@ def submitted(folder, job, mode):
         }
         if "corrections" in result:
             metadata["corrections"] = corrections
+        if "validationRetry" in result:
+            metadata["validationRetry"] = result["validationRetry"]["reason"]
         return git(repo, "show", candidate + ":repair.py").stdout, metadata
     source = repo / "repair.py"
     require(

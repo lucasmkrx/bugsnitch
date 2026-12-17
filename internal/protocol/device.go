@@ -36,13 +36,14 @@ type Project struct {
 	Paused        bool   `json:"paused"`
 }
 type Enrollment struct {
-	TurnMetering    bool      `json:"turnMetering,omitempty"`
-	WorkflowReasons bool      `json:"workflowReasons,omitempty"`
-	StageTimings    bool      `json:"stageTimings,omitempty"`
-	Commands        []Control `json:"commands,omitempty"`
-	Workspace       string    `json:"workspaceId"`
-	DeviceID        string    `json:"deviceId"`
-	Projects        []Project `json:"projects"`
+	TurnMetering     bool      `json:"turnMetering,omitempty"`
+	WorkflowReasons  bool      `json:"workflowReasons,omitempty"`
+	StageTimings     bool      `json:"stageTimings,omitempty"`
+	BehaviorEvidence bool      `json:"behaviorEvidence,omitempty"`
+	Commands         []Control `json:"commands,omitempty"`
+	Workspace        string    `json:"workspaceId"`
+	DeviceID         string    `json:"deviceId"`
+	Projects         []Project `json:"projects"`
 }
 type StageEvidence struct {
 	DurationMS        *int64 `json:"durationMs,omitempty"`
@@ -50,6 +51,8 @@ type StageEvidence struct {
 	CandidateSHA      string `json:"candidateSha,omitempty"`
 	ChangedFiles      int    `json:"changedFiles"`
 	ExitCode          *int   `json:"exitCode,omitempty"`
+	BehaviorOutcome   string `json:"behaviorOutcome,omitempty"`
+	BehaviorChecks    int    `json:"behaviorChecks,omitempty"`
 	ImportantFindings int    `json:"importantFindings"`
 	MinorFindings     int    `json:"minorFindings"`
 }

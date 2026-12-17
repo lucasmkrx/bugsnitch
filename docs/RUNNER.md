@@ -19,6 +19,8 @@ shasum -a 256 -c "$archive.sha256" &&
 
 Keep the CLI and journal helper together. Follow the [service installation and rollback instructions](OPERATIONS.md#install-the-macos-runner) to update an existing installation. If the artifact has expired, check out the intended commit and [build the package locally](../README.md#verification-and-operations).
 
+The archive also includes the [incident driver](INCIDENT_DRIVER.md) and [batch tools](INCIDENT_BATCH.md). Keep the extracted `scripts/` directory intact. Use the absolute path to the extracted `bugsnitch` for `--binary`. These optional commands require Python and a supported OS sandbox. Installing or pairing the runner never starts a trial.
+
 ## Select a project
 
 Select a trusted repository and check out the intended base revision. The runner records the current committed HEAD. Each attempt gets its own branch and linked checkout inside the runner's data directory. Existing uncommitted changes in the owner's checkout stay there. Check the checkout's `origin` matches the selected repository on github.com.
@@ -196,6 +198,8 @@ To exercise the deterministic rehearsal with an installed native journal helper 
 ```sh
 BUGSNITCH_TEST_ISOLATED_VALIDATOR=1 go test -count=1 -v ./internal/runner -run '^TestValidationRepair'
 ```
+
+When the paired service advertises `behaviorEvidence`, the runner can sync the outcome and registered check count of each verified public validation. The dashboard labels the source as the runner. A count describes the registered suite, including when execution stopped on a mismatch. Test bodies, names, paths and output stay local. A generic zero exit, an older device report or a missing receipt carries no behavioral claim. Independent grading and observation after release remain separate.
 
 ### Check retained sign-off evidence
 

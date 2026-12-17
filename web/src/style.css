@@ -511,9 +511,34 @@ main#main-content {
 .correction-history code {
   font-weight: 500;
 }
+.behavior-evidence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--mute);
+  font-family: var(--body-font);
+  font-weight: 450;
+}
+.behavior-evidence small {
+  font-size: 12px;
+}
+.behavior-evidence .badge.success {
+  color: var(--success);
+  background: var(--successbg);
+}
+summary .behavior-evidence {
+  margin: 5px 0 0 1em;
+}
+.correction-history .behavior-evidence {
+  grid-column: 2 / -1;
+}
 @container (max-width: 560px) {
   .correction-history li {
     grid-template-columns: 1fr;
+  }
+  .correction-history .behavior-evidence {
+    grid-column: 1;
   }
 }
 .worker-text {

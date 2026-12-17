@@ -12,6 +12,20 @@ from go_notices import files as go_notices
 from rust_notices import files as rust_notices
 
 ROOT = Path(__file__).resolve().parents[1]
+# Keep this list explicit so that no local job or grader data is bundled.
+INCIDENT_FILES = (
+    "scripts/incident-audit.py",
+    "scripts/incident-batch.py",
+    "scripts/incident-behavior.py",
+    "scripts/incident-driver.py",
+    "scripts/pilot-corpus.py",
+    "scripts/historical-pilot.py",
+    "scripts/factory-eval.py",
+    "scripts/factory-progression.py",
+    "scripts/progression_controls.py",
+    "docs/INCIDENT_DRIVER.md",
+    "docs/INCIDENT_BATCH.md",
+)
 
 
 def package_notices(archive, target, arch):
@@ -44,6 +58,8 @@ with tempfile.TemporaryDirectory(dir=out) as temp:
     with tarfile.open(stage / destination.name, "w:gz") as archive:
         for path in (runner, helper, ROOT / "scripts/runner-service", ROOT / "LICENSE"):
             archive.add(path, arcname=path.name)
+        for name in INCIDENT_FILES:
+            archive.add(ROOT / name, arcname=name, recursive=False)
         package_notices(archive, target, arch)
     for binary in (runner, helper):
         os.replace(binary, out / f"{binary.name}-darwin-{arch}")

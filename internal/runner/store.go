@@ -43,6 +43,8 @@ type StageEvidence struct {
 	CandidateSHA      string `json:"candidateSha,omitempty"`
 	ChangedFiles      int    `json:"changedFiles,omitempty"`
 	ExitCode          *int   `json:"exitCode,omitempty"`
+	BehaviorOutcome   string `json:"behaviorOutcome,omitempty"`
+	BehaviorChecks    int    `json:"behaviorChecks,omitempty"`
 	ImportantFindings int    `json:"importantFindings,omitempty"`
 	MinorFindings     int    `json:"minorFindings,omitempty"`
 }
@@ -258,6 +260,7 @@ func (a *Attempt) add(artifact Artifact) {
 	artifact.ID = artifact.digest()
 	a.Artifacts = append(a.Artifacts, artifact)
 	evidence := StageEvidence{DurationMS: artifact.DurationMS, Phase: artifact.Phase, CandidateSHA: artifact.CandidateSHA, ChangedFiles: len(artifact.ChangedFiles), ExitCode: artifact.ExitCode}
+	evidence.BehaviorOutcome, evidence.BehaviorChecks = a.behaviorEvidence(artifact)
 	for _, f := range artifact.Findings {
 		if f.Severity == "important" {
 			evidence.ImportantFindings++

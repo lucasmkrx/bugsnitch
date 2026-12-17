@@ -415,18 +415,21 @@ pub async fn run() -> Result<(), &'static str> {
     .await
     .map_err(|_| "Database readiness timed out")?
     .map_err(|_| "Database unavailable")?;
+    // An orchestrator can terminate us as soon as the socket is reachable.
+    // Register first so even a stop during startup follows the drain path.
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .map_err(|_| "Cannot register shutdown signal")?;
     let listener =
         TcpListener::bind(env::var("BUGSNITCH_LISTEN").unwrap_or_else(|_| "127.0.0.1:8787".into()))
             .await
             .map_err(|_| "Cannot bind public HTTP listener")?;
-    eprintln!(
-        "{}",
-        json!({"level":"INFO","message":"listening","protocol":1,"address":listener.local_addr().ok()})
-    );
+    let address = listener.local_addr().ok();
     let (stop, rx) = watch::channel(false);
     let mut serving = tokio::spawn(serve(listener, router(state), rx));
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        .map_err(|_| "Cannot register shutdown signal")?;
+    eprintln!(
+        "{}",
+        json!({"level":"INFO","message":"listening","protocol":1,"address":address})
+    );
     tokio::select! {
         _=terminate.recv()=>{},
         _=tokio::signal::ctrl_c()=>{},

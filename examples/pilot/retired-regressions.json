@@ -1,0 +1,4 @@
+{
+  "H02": "For a negative size the ValueError message must say 'n must be at least 0'.",
+  "H21": "Every successful call must produce a new Version object, including truncate('build'), which must retain the full version and compare equal to the original."
+}

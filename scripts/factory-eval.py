@@ -32,6 +32,7 @@ def dump(path, value):
 
 def git(repo, *args, check=True):
     env = {"PATH": os.defpath, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_ALLOW_PROTOCOL": "file", "GIT_NO_LAZY_FETCH": "1",
            "GIT_CONFIG_COUNT": "0", "GIT_AUTHOR_DATE": "2025-01-01T00:00:00Z",
            "GIT_COMMITTER_DATE": "2025-01-01T00:00:00Z", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
     return subprocess.run(["git", "--no-replace-objects", "-c", "core.hooksPath=" + os.devnull,

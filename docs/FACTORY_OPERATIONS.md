@@ -2,6 +2,15 @@
 
 Start with an isolated rehearsal. Proceed to shadow decisions on a disposable service, then evaluate a reversible production change with its owner. Keep publication, queue, handover and traffic permissions separate. The new evaluator cannot grant production access.
 
+## Choose the evidence you need
+
+1. [Start two isolated portals](STAGING.md) and retain the signed browser receipt.
+2. [Replay historical failures](HISTORICAL_PILOT.md) and prepare fresh tickets without the upstream fixes.
+3. [Run a bounded incident](INCIDENT_DRIVER.md) through the native CLI. Keep the evaluator and its tests outside the worker's checkout.
+4. Follow [progressive delivery](#progressive-portal-delivery) to verify the serving revision or a restored baseline.
+5. [Measure a preregistered comparison](FACTORY_STUDY.md) with exposure, time, intervention and cost evidence.
+6. [Retire failures and recheck them](FACTORY_STUDY.md#5-retire-failures-and-verify-repairs) on fresh activations.
+
 ## Rehearse a recovery
 
 Use the toolchain versions in the repository, Python 3.9 or later, OpenSSL, Git, Chrome, PostgreSQL 17 with its server tools, and the platform sandbox. Linux requires Bubblewrap at `/usr/bin/bwrap` and a host that permits its user namespaces. Run as an ordinary user. Chrome can be selected by absolute path through `BUGSNITCH_TEST_CHROME`.

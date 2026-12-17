@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "H01",
+      "family": "range",
+      "project": "more-itertools",
+      "base": "08dca284ba5446a026afdc34067b658f9da989eb",
+      "reference": "c629214760c78c0a2235e896d335cccfb3a64466",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "numeric_range"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "NumericRangeTests"
+      ],
+      "symptom": "Comparing and hashing very large numeric ranges can throw an overflow error. Equality and hashing must stay consistent even for ranges too long for len()."
+    },
+    {
+      "id": "H02",
+      "family": "chunk-size",
+      "project": "more-itertools",
+      "base": "4aeb4338ae1407d8da9723e86da99efeb446f719",
+      "reference": "fbd55137fe47b44f55190c3714c75f1b21bf834d",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "chunked_even"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "ChunkedEvenTests"
+      ],
+      "symptom": "chunked_even accepts unusable chunk sizes. A zero size must yield nothing. Reject negatives with ValueError. In both cases leave the source unconsumed. Preserve successful partition behavior."
+    },
+    {
+      "id": "H03",
+      "family": "replace",
+      "project": "more-itertools",
+      "base": "4aeb4338ae1407d8da9723e86da99efeb446f719",
+      "reference": "af341af7fd98bd77246930eed7260ee64f83201e",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "replace"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "ReplaceTests"
+      ],
+      "symptom": "replace can send an internal padding object to the caller for empty input. Empty input must not invent an item or match."
+    },
+    {
+      "id": "H04",
+      "family": "slice",
+      "project": "more-itertools",
+      "base": "b21ec4ee8e139ebe297e2221980a694bebb69523",
+      "reference": "e6ce1b0f65a57c459fc5004ad84158447b65b0ac",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "peekable"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "PeekableTests"
+      ],
+      "symptom": "A finite reverse slice on a peekable stream with an omitted stop can consume the entire input. Read only the prefix needed to produce that slice."
+    },
+    {
+      "id": "H05",
+      "family": "key",
+      "project": "more-itertools",
+      "base": "81c21a8db1c922260cd673841257fb9b112c1318",
+      "reference": "71e070b35d8c136484e91189719c2a4eccd36fc3",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "all_unique"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "AllUniqueTests"
+      ],
+      "symptom": "all_unique reports the wrong answer when the key callable has false truth value. Honor supplied callable keys."
+    },
+    {
+      "id": "H06",
+      "family": "key",
+      "project": "more-itertools",
+      "base": "1ea82a711c69f590054987b5cb194157f8ce8ac4",
+      "reference": "67fcf640477c78605580f5ee703a54c73c1e7a8a",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "bucket"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "BucketTests"
+      ],
+      "symptom": "A bucket can silently skip validation when the validator is callable but evaluates to false. It must still reject invalid keys."
+    },
+    {
+      "id": "H07",
+      "family": "chunk-size",
+      "project": "more-itertools",
+      "base": "790bb0bb2c03e7a07282e5f16f4b1fde35b8fcf5",
+      "reference": "f89d7a3331ba6b5421273e556c0a738e3dd1dd35",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "ichunked"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "IchunkedTests"
+      ],
+      "symptom": "ichunked handles zero and negative sizes differently from chunked. For zero, yield no chunks without consuming input. Negative sizes must raise the same error as chunked."
+    },
+    {
+      "id": "H08",
+      "family": "lookup",
+      "project": "more-itertools",
+      "base": "b2f3aff7633057d234ec9186c18a53f4df306d08",
+      "reference": "2b8d5cddce4ea01f88a973551cd50479cf5fa45f",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "bucket"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "BucketTests"
+      ],
+      "symptom": "After looking up a missing key in a bucket, iterating its keys can show the absent key. Keep lookup from changing the actual keys."
+    },
+    {
+      "id": "H09",
+      "family": "exception",
+      "project": "more-itertools",
+      "base": "9ed3dbb0ae527230cd156d91d0af305478558fba",
+      "reference": "def2dabea858b6ecb84ee0c52e6e07929f2c409c",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "one",
+        "only"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "OneTests",
+        "OnlyTests"
+      ],
+      "symptom": "When a custom exception is false in a boolean context, one and only can report a different exception. Honor the supplied exception if present."
+    },
+    {
+      "id": "H10",
+      "family": "stream",
+      "project": "more-itertools",
+      "base": "ca711220a6657a22655f6fa497524d006a735c5f",
+      "reference": "6b1907de293a655fb77881bf81948f95fd15bd7c",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "seekable"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "SeekableTest"
+      ],
+      "symptom": "Peeking and truth checks can consume items permanently when a seekable stream has zero cache capacity. Preserve the next item."
+    },
+    {
+      "id": "H11",
+      "family": "split",
+      "project": "more-itertools",
+      "base": "d92f081a089714e0aa92434c797fdd1a06da1290",
+      "reference": "ce676d24136e6efa932df8a4f3bf4801b89e1dd0",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "split_before",
+        "split_after",
+        "split_when"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "SplitAtTests",
+        "SplitBeforeTest",
+        "SplitAfterTest",
+        "SplitWhenTests"
+      ],
+      "symptom": "The split helpers produce a spurious empty group with maxsplit zero on empty input. Match normal empty input handling and keep nonempty input intact."
+    },
+    {
+      "id": "H12",
+      "family": "exception",
+      "project": "more-itertools",
+      "base": "bc8be1013ac90fe3c1df8aae646b02605d578818",
+      "reference": "7847d4324a581da8d0919734a8e50b2a6573b780",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "value_chain"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "ValueChainTests"
+      ],
+      "symptom": "value_chain can mistake TypeError during iteration for a non-iterable. Propagate genuine iteration errors while preserving ordinary scalar arguments."
+    },
+    {
+      "id": "H13",
+      "family": "stability",
+      "project": "more-itertools",
+      "base": "cb75bb9c55f7ed3e77ce599097e1ba8da411746d",
+      "reference": "d992be0de9383ddcaae3a24866a2d96b52132b07",
+      "source": "more_itertools/recipes.py",
+      "definitions": [
+        "_windowed_running_min",
+        "_windowed_running_max"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "TestRunningMin",
+        "TestRunningMax"
+      ],
+      "symptom": "Windowed running minima and maxima can return the wrong equal object. Match the stable tie behavior of Python min and max over each current window."
+    },
+    {
+      "id": "H14",
+      "family": "negative-size",
+      "project": "more-itertools",
+      "base": "5d946b3590bfe92f1465c1b9b9830dd434745c84",
+      "reference": "d64a7d6971bfd31c5719d02f0001e58de85683d1",
+      "source": "more_itertools/recipes.py",
+      "definitions": [
+        "tail"
+      ],
+      "tests": "tests/test_recipes.py",
+      "classes": [
+        "TailTests"
+      ],
+      "symptom": "tail treats negative counts differently depending on whether the iterable has a known length. Reject negative counts consistently."
+    },
+    {
+      "id": "H15",
+      "family": "interleaving",
+      "project": "more-itertools",
+      "base": "5d946b3590bfe92f1465c1b9b9830dd434745c84",
+      "reference": "f51a53bfd2fe9504063a33ef5f4a73e30d82d0e2",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "interleave_evenly"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "InterleaveEvenlyTests"
+      ],
+      "symptom": "interleave_evenly fails when invoked without input streams. Empty input should yield no items."
+    },
+    {
+      "id": "H16",
+      "family": "range",
+      "project": "more-itertools",
+      "base": "247e15b3a489d5805375c95dfa79486c9bd0eb1b",
+      "reference": "edb3346f835ca917efbfda5e2d6664ab952da369",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "numeric_range"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "NumericRangeTests"
+      ],
+      "symptom": "Reversing an empty numeric range can yield unexpected elements. Reversing empty intervals must produce an empty sequence for both step directions."
+    },
+    {
+      "id": "H17",
+      "family": "product",
+      "project": "more-itertools",
+      "base": "fdbd43c569feb4388302ddee0551d18edd39fadc",
+      "reference": "be5793a55f58ee29521d8cbc9f14019f5833454e",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "gray_product",
+        "partial_product"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "GrayProductTests",
+        "PartialProductTests"
+      ],
+      "symptom": "gray_product and partial_product lose results on repetition with one-shot iterators. Match repeat behavior for equivalent reusable sequences."
+    },
+    {
+      "id": "H18",
+      "family": "count",
+      "project": "more-itertools",
+      "base": "f75535b5ed95394a3a24c1495e1f8508a06d56ab",
+      "reference": "adeda34bd11ff636f5f19238cf422a73e1455483",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "exactly_n"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "ExactlyNTests"
+      ],
+      "symptom": "exactly_n with a negative match target can produce an invalid result. A negative target cannot be satisfied. Keep zero and positive behavior correct."
+    },
+    {
+      "id": "H19",
+      "family": "product",
+      "project": "more-itertools",
+      "base": "aa8c480086052d4c2a64490d3214e67b7c6e674b",
+      "reference": "cf186b5de4797602fef76c3391da2d110b88a954",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "product_index"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "ProductIndexTests"
+      ],
+      "symptom": "product_index gives incorrect results for one-shot input iterators. The index should match the same Cartesian product built from sequences."
+    },
+    {
+      "id": "H20",
+      "family": "protocol",
+      "project": "more-itertools",
+      "base": "c834d6e4a0c4280b7b7750cb0de8dd8acb3d4c2c",
+      "reference": "cca32949f12d473fd823e37a5530c30d2faa1332",
+      "source": "more_itertools/more.py",
+      "definitions": [
+        "last"
+      ],
+      "tests": "tests/test_more.py",
+      "classes": [
+        "LastTests"
+      ],
+      "symptom": "last fails on iterables that explicitly disable reverse iteration. Return the final item when forward iteration is supported."
+    },
+    {
+      "id": "H21",
+      "family": "version",
+      "project": "python-semanticversion",
+      "base": "c2ec5114a7865c5fccd745329ecdc34d912d9b74",
+      "reference": "e00fb6da0b0a2cec8fdb8ca89ba78b086157f6dd",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "Version"
+      ],
+      "tests": "tests/test_base.py",
+      "classes": [
+        "VersionTestCase"
+      ],
+      "symptom": "Version.truncate does not reliably remove metadata at the requested level. Preserve the components through that level, resetting the rest using the documented defaults."
+    },
+    {
+      "id": "H22",
+      "family": "wildcard",
+      "project": "python-semanticversion",
+      "base": "eda1ac8c22a99dbd01cd57fbcd459856b469ae46",
+      "reference": "0811fca1c435c1477ee1465578580b491cba6c73",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "SimpleSpec"
+      ],
+      "tests": "tests/test_base.py",
+      "classes": [
+        "SpecTestCase"
+      ],
+      "symptom": "Explicit equality against a wildcard in SimpleSpec rejects valid patch or minor releases. Respect the requested prefix without matching neighboring ranges."
+    },
+    {
+      "id": "H23",
+      "family": "version",
+      "project": "python-semanticversion",
+      "base": "25db2464933444f7d332edba94bcee48fa8c0793",
+      "reference": "2fb427d0d9d9c70d08a707c6fb5bcc2ae2c4023b",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "Version"
+      ],
+      "tests": "tests/test_base.py",
+      "classes": [
+        "CoerceTestCase"
+      ],
+      "symptom": "Version.coerce fails on numeric components padded with leading zeroes. Normalize the numeric fields without relaxing strict version parsing."
+    },
+    {
+      "id": "H24",
+      "family": "npm",
+      "project": "python-semanticversion",
+      "base": "371faaf6453b07f5316e356e68d7f26ae44b0df9",
+      "reference": "da55cf15dd71a0d9a839e7507e4fc69396c8326d",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "NpmSpec"
+      ],
+      "tests": "tests/test_npm.py",
+      "classes": [
+        "NpmSpecTests"
+      ],
+      "symptom": "NpmSpec excludes valid prereleases strictly between two prerelease bounds of the same release. Respect both bounds without admitting a later stable version."
+    },
+    {
+      "id": "H25",
+      "family": "legacy",
+      "project": "python-semanticversion",
+      "base": "17949b82ac9a1173566c08bab4b254e9d64a7ce1",
+      "reference": "f029601524ab56205990aa0a69621a89de04c43a",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "LegacySpec"
+      ],
+      "tests": "tests/test_base.py",
+      "classes": [
+        "SpecTestCase"
+      ],
+      "symptom": "Reading Spec.specs for a single-term range fails. It should expose its individual constraints just as multi-term ranges do."
+    },
+    {
+      "id": "H26",
+      "family": "npm",
+      "project": "python-semanticversion",
+      "base": "1241c3470f65b7f680a4590b68b144dac97df89b",
+      "reference": "4bc0edd07fb3210dd382512d6485ef172fcbfb0a",
+      "source": "semantic_version/base.py",
+      "definitions": [
+        "NpmSpec"
+      ],
+      "tests": "tests/test_npm.py",
+      "classes": [
+        "NpmSpecTests"
+      ],
+      "symptom": "Caret ranges with partial, prerelease and zero-major versions have inconsistent upper bounds. Match npm-compatible caret semantics, including omitted components."
+    }
+  ]
+}

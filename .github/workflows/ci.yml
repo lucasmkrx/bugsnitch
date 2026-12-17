@@ -42,6 +42,12 @@ jobs:
       - run: node --test examples/checkout/telemetry.test.mjs
       - name: Reject invalid observations and unsafe rollout decisions
         run: make factory-tests
+      - name: Check isolated portals with an independent browser process
+        run: |
+          stage="$RUNNER_TEMP/portal-stage"
+          test -x "$(pg_config --bindir)/initdb"
+          python3 -B scripts/factory-stage.py serve --once --output "$stage"
+          sha256sum "$stage/observer.pem" "$stage/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Rehearse and replay recovery with disposable providers
         run: |
           make factory-acceptance FACTORY_OUTPUT="$RUNNER_TEMP/factory"
@@ -53,6 +59,9 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           path: |
+            ${{ runner.temp }}/portal-stage/observer.pem
+            ${{ runner.temp }}/portal-stage/receipt.sig
+            ${{ runner.temp }}/portal-stage/receipt.json
             ${{ runner.temp }}/factory/index.html
             ${{ runner.temp }}/factory/*.json
             ${{ runner.temp }}/factory/controls/report.json

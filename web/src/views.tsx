@@ -5,6 +5,7 @@ import {
   type Project,
   type Activity,
   type ProgressForecast,
+  type StageEvidence,
   post,
   enc,
 } from "./api";
@@ -74,6 +75,65 @@ function executionLabel(a: { state: string; connection: string }) {
   return a.connection === "disconnected" && !terminalStates.has(a.state)
     ? "State unknown"
     : attemptStateLabel(a.state);
+}
+function CorrectionHistory({ evidence }: { evidence?: StageEvidence[] | null }) {
+  if (!evidence?.length) return null;
+  const revisions: {
+    sha: string;
+    exit?: number;
+    reviews: number;
+    findings: number;
+  }[] = [];
+  for (const stage of evidence) {
+    const sha = stage.candidateSha;
+    if (!sha) continue;
+    const current = revisions.at(-1);
+    if (stage.phase === "implement" && current?.sha !== sha) {
+      revisions.push({ sha, reviews: 0, findings: 0 });
+    } else if (current?.sha === sha) {
+      // Only reviews following this revision's latest validation count.
+      if (stage.phase === "validate") {
+        current.exit = stage.exitCode;
+        current.reviews = current.findings = 0;
+      } else if (stage.phase === "review" && current.exit === 0) {
+        current.reviews++;
+        current.findings += stage.importantFindings;
+      }
+    }
+  }
+  const start = revisions.findIndex((r) => r.findings > 0);
+  if (start < 0 || start === revisions.length - 1) return null;
+  return (
+    <section className="correction-history" aria-labelledby="correction-title">
+      <h4 id="correction-title">Correction history</h4>
+      <ol>
+        {revisions.slice(start).map(({ sha, exit, reviews, findings }, i) => (
+          <li key={i + ":" + sha}>
+            <strong>
+              {i ? "Revision " + i : "Candidate"}
+              <code title={sha}>{sha.slice(0, 10)}</code>
+            </strong>
+            <span>
+              {exit == null
+                ? "No validation result"
+                : "Validation exit " + exit}
+              {exit === 0 && (
+                <>
+                  {" "}
+                  · {reviews} {reviews === 1 ? "review" : "reviews"}
+                </>
+              )}
+            </span>
+            {findings > 0 && (
+              <Badge tone="warn">
+                {findings} important {findings === 1 ? "finding" : "findings"}
+              </Badge>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 function Row({
   icon,
@@ -524,6 +584,7 @@ export function Views({
             />
             <div className="panel-body">
               <h3>Execution evidence</h3>
+              <CorrectionHistory evidence={a.evidence} />
               {a.evidence?.length ? (
                 a.evidence.map((e, index) => (
                   <details key={index}>

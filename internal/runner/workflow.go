@@ -199,10 +199,20 @@ func continueAttempt(ctx context.Context, id, feedback string, version int, unti
 	if a.OwnerQuestion != "" && a.OwnerAnswer == "" && strings.TrimSpace(feedback) == "" {
 		return a, errors.New("answer the recorded owner question with --feedback before continuing")
 	}
-	guarded := a.OwnerQuestion == "" && (a.Steward != nil || version != 0 && a.LocalRunScope != nil && a.Project.Config.AutoCorrect)
-	if _, unattended := ctx.Value(unattendedKey{}).(unattendedPass); unattended {
+	// A local plan approval can opt in to one correction. Never inherit this
+	// permission from an unversioned continuation or a previous grant.
+	approvedPlan := version != 0 && a.ReasonCode == protocol.PlanReviewRequired && a.Project.Config.ReviewCorrectionLimit == 1 &&
+		a.UnattendedGrant == "" && a.CandidateSHA == "" && a.Rounds == 0
+	guarded := a.OwnerQuestion == "" && (approvedPlan || a.Steward != nil || version != 0 && a.LocalRunScope != nil && a.Project.Config.AutoCorrect)
+	_, unattended := ctx.Value(unattendedKey{}).(unattendedPass)
+	if a.Project.Config.ReviewCorrectionLimit == 1 && !unattended {
+		guarded = guarded && version != 0 && a.UnattendedGrant == ""
+	}
+	if unattended {
 		guarded = true
-		if a.PendingSensitivePath != "" && feedback == "Allow "+a.PendingSensitivePath {
+	}
+	if unattended || a.Project.Config.ReviewCorrectionLimit == 1 {
+		if version != 0 && a.PendingSensitivePath != "" && feedback == "Allow "+a.PendingSensitivePath {
 			a.ApprovedSensitivePaths = append(a.ApprovedSensitivePaths, a.PendingSensitivePath)
 		}
 		a.PendingSensitivePath = ""
@@ -274,6 +284,10 @@ func runClaimed(ctx context.Context, a *Attempt, admitted func(Summary), guarded
 		autoCorrect = autoCorrect && grant.corrections
 	}
 	for err == nil && guarded && autoCorrect && a.State == "waiting" && a.ReasonCode == protocol.ReviewCorrection {
+		if limit := a.Project.Config.ReviewCorrectionLimit; limit > 0 && a.Rounds > limit {
+			a.Message = "Automatic correction limit reached. The new review still requires owner attention."
+			break
+		}
 		// Persist the finding and next stage before another turn. Pauses and
 		// questions always stop automatic corrections.
 		a.State, a.ReasonCode, a.Message = "running", "", ""
@@ -486,6 +500,20 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 		schema = scopedImplementSchema
 	}
 	payload := map[string]any{"issue": a.Issue, "plan": a.Artifacts[0].Summary, "files": files, "editDirectories": a.Project.Config.EditDirectories, "explicitFiles": a.Project.Config.Files, "feedback": a.Feedback, "ownerQuestion": a.OwnerQuestion, "ownerAnswer": a.OwnerAnswer, "pullFeedback": a.Steward, "recentFindings": a.Artifacts[len(a.Artifacts)-1].Findings}
+	var correctionOf string
+	if a.Project.Config.ReviewCorrectionLimit == 1 && a.Rounds > 0 {
+		rejected, err := a.rejectedReview(ctx)
+		if err != nil {
+			return err
+		}
+		diff, err := git(a.Worktree, "diff", "--no-ext-diff", "--no-textconv", a.reviewBase(), expected, "--")
+		if err != nil {
+			return err
+		}
+		correctionOf = rejected.ID
+		payload["rejectedDiff"] = diff
+		prompt += " Correct this rejected candidate. Trace each important finding against the original issue, the rejected diff and the current files. Fix the root cause, preserve unrelated behavior, and explain how the revised code handles each reported counterexample. Do not weaken checks or claim tests were run."
+	}
 	if repairing {
 		prompt += " One isolated public check failed reproducibly. Repair the underlying behavior for all inputs. The reported location is an operator-provided hint."
 		payload["publicFailure"] = a.Repair.Failure
@@ -499,6 +527,10 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 		if err = a.authorizeRepair(ctx); err != nil {
 			return err
 		}
+	} else if correctionOf != "" {
+		if _, err := a.rejectedReview(ctx); err != nil {
+			return err
+		}
 	} else if err = a.checkRepairSubject(); err != nil {
 		return err
 	}
@@ -510,7 +542,7 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 	if err != nil {
 		return err
 	}
-	if ordinaryPass {
+	if ordinaryPass || a.Project.Config.ReviewCorrectionLimit == 1 {
 		for _, change := range changes {
 			if protectedChange(change.path) && !slices.Contains(a.ApprovedSensitivePaths, change.path) {
 				a.PendingSensitivePath = change.path
@@ -532,7 +564,9 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 	if _, err = lease(ctx, subject(a), false); err != nil {
 		return err
 	}
-	a.Intent = intentFor(expected, changes, recordTurn(a, r, work.Summary))
+	imp := recordTurn(a, r, work.Summary)
+	imp.ReviewCorrectionOf = correctionOf
+	a.Intent = intentFor(expected, changes, imp)
 	a.ApprovedSensitivePaths = nil
 	if err = a.save(); err != nil {
 		return err
@@ -579,7 +613,6 @@ func implementCandidate(ctx context.Context, a *Attempt, ordinaryPass, repairing
 			return errors.New("candidate includes an unapproved file")
 		}
 	}
-	imp := recordTurn(a, r, work.Summary)
 	imp.ChangedFiles = paths
 	a.add(imp)
 	a.Intent = nil
@@ -702,7 +735,7 @@ func reviewCandidate(ctx context.Context, a *Attempt) error {
 	if err = a.checkRepairSubject(); err != nil {
 		return err
 	}
-	if a.Project.Config.ValidationRepair != nil {
+	if a.Project.Config.ValidationRepair != nil || a.Project.Config.ReviewCorrectionLimit == 1 {
 		if _, _, err = a.PassingReview(reviewBase); err != nil {
 			return err
 		}

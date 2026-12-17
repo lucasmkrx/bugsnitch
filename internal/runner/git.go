@@ -227,6 +227,9 @@ func AddProject(w, r, path string, config Config) error {
 	if config.ReviewDepth != "" && reviewLevel(config.ReviewDepth) == 0 {
 		return errors.New("reviewDepth must be quick, standard or deep")
 	}
+	if config.ReviewCorrectionLimit != 0 && (config.ReviewCorrectionLimit != 1 || !config.AutoCorrect || config.ReviewDepth != "deep" || config.ValidationRepair != nil) {
+		return errors.New("reviewCorrectionLimit must be 1 with autoCorrect, deep review and no validationRepair")
+	}
 	if config.ValidationSandbox != "" && config.ValidationSandbox != "isolated" {
 		return errors.New("unknown validation sandbox")
 	}

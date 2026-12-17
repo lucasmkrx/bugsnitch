@@ -60,6 +60,7 @@ type Config struct {
 	Stages                   map[string]StageSettings `json:"stages,omitempty"`
 	RequirePlanReview        bool                     `json:"requirePlanReview,omitempty"`
 	AutoCorrect              bool                     `json:"autoCorrect,omitempty"`
+	ReviewCorrectionLimit    int                      `json:"reviewCorrectionLimit,omitempty"`
 	ValidationTimeoutSeconds int                      `json:"validationTimeoutSeconds,omitempty"`
 	Files                    []string                 `json:"files"`
 	Validate                 []string                 `json:"validate"`
@@ -79,6 +80,7 @@ type Finding struct {
 	Rationale string `json:"rationale"`
 }
 type Artifact struct {
+	ReviewCorrectionOf                                                                   string            `json:"reviewCorrectionOf,omitempty"`
 	PublicValidation                                                                     *PublicValidation `json:"publicValidation,omitempty"`
 	Disproof                                                                             []Disproof        `json:"disproof,omitempty"`
 	ReviewDepth                                                                          string            `json:"reviewDepth,omitempty"`

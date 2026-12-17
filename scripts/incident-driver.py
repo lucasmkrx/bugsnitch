@@ -175,7 +175,10 @@ class Trial:
         if operation == "local-start" and re.fullmatch("[0-9a-f]{32}", data.get("id", "")):
             self.receipt["attempt"] = data["id"]
         if operation == "local-continue":
-            self.receipt["reviews"] = sum(item["phase"] == "review" for item in data.get("evidence", []))
+            phases = [item["phase"] for item in data.get("evidence", [])]
+            self.receipt["reviews"] = phases.count("review")
+            if self.limit == 7:
+                self.receipt["corrections"] = max(0, phases.count("implement") - 1)
         if code and data.get("reasonCode") in ("provider_rate_limited", "provider_unavailable",
                                                "model_unavailable", "sign_in_required", "allowance_exhausted"):
             self.receipt["reason"] = data["reasonCode"]
@@ -185,7 +188,9 @@ class Trial:
     def prepare(self):
         job, common = self.job, self.job["common"]
         self.limit, timeout = common["maxTurns"], common["timeoutSeconds"]
-        require(type(self.limit) is int and self.limit in (3, 4))
+        require(type(self.limit) is int and self.limit in (3, 4, 7))
+        if self.limit == 7:
+            self.receipt["corrections"] = 0
         require(type(timeout) is int and 0 < timeout <= 900)
         self.deadline = self.start + timeout
         self.model = common["model"]
@@ -228,8 +233,10 @@ class Trial:
         stage = dict(provider="codex", model=self.model, reasoning=common.get("reasoning") or "", timeoutSeconds=timeout)
         self.validation = [validation_python(), "-I", "-S", "-B", str(SCRIPT), "--syntax", *self.files]
         config = dict(files=self.files, stages={name: stage for name in ("plan", "implement", "review")},
-                      reviewDepth="deep" if self.limit == 4 else "standard",
+                      reviewDepth="standard" if self.limit == 3 else "deep",
                       validate=self.validation, validationTimeoutSeconds=min(timeout, 20))
+        if self.limit == 7:
+            config.update(autoCorrect=True, reviewCorrectionLimit=1)
         if "validate" in job:
             self.validation = job["validate"]
             require(isinstance(self.validation, list) and self.validation and Path(self.validation[0]).is_absolute())
@@ -263,6 +270,23 @@ class Trial:
         if models and not self.receipt["unmeteredTurns"] and all("estimatedUSD" in row for row in models):
             self.receipt.update(costUsd=sum(row["estimatedUSD"] for row in models), costBasis="estimated")
 
+    def check_round(self, artifacts, candidate, *, rejected):
+        reviews = artifacts[2:]
+        require(len(reviews) in (1, 2) if rejected else len(reviews) == (1 if self.limit == 3 else 2))
+        require([item["Phase"] for item in artifacts] == ["implement", "validate"] + ["review"] * len(reviews))
+        require(all(item["BaseSHA"] == self.base and item["CandidateSHA"] == candidate for item in artifacts))
+        check = artifacts[1]
+        require(check["ExitCode"] == 0 and check["Command"] == self.validation)
+        if "validate" in self.job:
+            require(check["validationSandbox"] == "isolated")
+        for index, review in enumerate(reviews):
+            require(review["reviewBase"] == self.base and review["validationId"] == check["id"])
+            require(review["reviewDepth"] == ("standard" if not index else "deep"))
+            require(review.get("secondReviewOf") == (reviews[0]["id"] if index else None))
+            levels = {f["severity"] for f in review.get("Findings", [])}
+            require(levels <= {"minor", "important"})
+            require(("important" in levels) == (rejected and index == len(reviews) - 1))
+
     def check_evidence(self, summary):
         attempt = self.cli("local-show", "--id", self.receipt["attempt"])
         candidate = summary["candidateSha"]
@@ -272,28 +296,40 @@ class Trial:
         require(attempt["state"] == "completed" and attempt["phase"] == "wrap_up")
         artifacts = attempt["Artifacts"]
         require(all(re.fullmatch("[a-f0-9]{64}", item["id"]) for item in artifacts))
-        require([item["Phase"] for item in artifacts] == ["plan", "implement", "validate"] + ["review"] * (self.limit - 2))
-        require(all(item["BaseSHA"] == self.base and item["CandidateSHA"] == candidate for item in artifacts[1:]))
+        require(len({item["id"] for item in artifacts}) == len(artifacts))
         turns = [item for item in artifacts if item["Phase"] != "validate"]
-        require(len({item["Thread"] for item in turns}) == self.limit == self.receipt["turns"])
+        require(len({item["Thread"] for item in turns}) == len(turns) == self.receipt["turns"] <= self.limit)
         require(all(item["Thread"] and item["Turn"] and item["Model"] == self.model for item in turns))
-        check = artifacts[2]
-        require(check["ExitCode"] == 0 and check["Command"] == self.validation)
-        if "validate" in self.job:
-            require(check["validationSandbox"] == "isolated")
-        for index, review in enumerate(artifacts[3:]):
-            require(review["reviewBase"] == self.base and review["validationId"] == check["id"])
-            require(review["reviewDepth"] == ("standard" if not index else "deep"))
-            require(not index or review["secondReviewOf"] == artifacts[3]["id"])
-            require(all(f["severity"] == "minor" for f in review.get("Findings", [])))
-        self.receipt.update(reviews=len(artifacts) - 3, evidence=[item["id"] for item in artifacts])
+        require(len(artifacts) >= 4 and artifacts[0]["Phase"] == "plan")
+        require(not artifacts[1].get("reviewCorrectionOf"))
+        corrections = self.receipt.get("corrections", 0)
+        require(corrections == attempt["Rounds"] and corrections in (0, 1))
+        current = artifacts[1:]
+        if corrections:
+            # The last four artifacts must all belong to the corrected commit.
+            prior, current = current[:-4], current[-4:]
+            require(self.limit == 7 and len(prior) in (3, 4))
+            rejected = prior[0]["CandidateSHA"]
+            require(re.fullmatch("[a-f0-9]{40}", rejected) and rejected not in (self.base, candidate))
+            self.check_round(prior, rejected, rejected=True)
+            require(current[0]["reviewCorrectionOf"] == prior[-1]["id"])
+            self.receipt["rejectedCandidate"] = rejected
+        self.check_round(current, candidate, rejected=False)
+        require(self.receipt["reviews"] == len(turns) - 2 - corrections)
+        self.receipt["evidence"] = [item["id"] for item in artifacts]
         return candidate
 
     def export(self, candidate):
-        require(self.git(self.clone, "rev-list", "--parents", "-n1", candidate) == candidate + " " + self.base)
-        changes = self.git(self.clone, "diff", "--no-renames", "--name-only", "-z", self.base, candidate, "--")
-        require(changes and set(changes.rstrip("\0").split("\0")) <= set(self.files))
-        require(not self.git(self.clone, "diff", "--summary", self.base, candidate, "--"))
+        parent = self.base
+        for commit in [self.receipt.get("rejectedCandidate"), candidate]:
+            if commit is None:
+                continue
+            require(self.git(self.clone, "rev-list", "--parents", "-n1", commit) == commit + " " + parent)
+            changes = self.git(self.clone, "diff", "--no-renames", "--name-only", "-z", parent, commit, "--")
+            require(changes and set(changes.rstrip("\0").split("\0")) <= set(self.files))
+            require(not self.git(self.clone, "diff", "--summary", parent, commit, "--"))
+            parent = commit
+        require(self.git(self.clone, "diff", "--name-only", self.base, candidate, "--"))
         require(self.git(self.repo, "rev-parse", "HEAD") == self.base)
         self.git(self.repo, "fetch", "--no-write-fetch-head", "--no-tags", str(self.clone), candidate)
         self.git(self.repo, "update-ref", "--no-deref", RESULT_REF, candidate, "0" * 40)

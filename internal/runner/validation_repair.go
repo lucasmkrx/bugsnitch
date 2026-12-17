@@ -132,9 +132,9 @@ func (p *ValidationRepair) matches(i Issue) bool {
 // Changes to project registration, authorization or validator invalidate the
 // current subject. The native launcher independently measures the exact copy.
 func (a *Attempt) checkRepairSubject() error {
-	if p := a.Project.Config.ValidationRepair; p != nil {
+	if p := a.Project.Config.ValidationRepair; p != nil || a.Project.Config.ReviewCorrectionLimit == 1 {
 		current, err := project(a.Workspace, a.Repository)
-		if err != nil || projectDigest(current) != projectDigest(a.Project) || !p.matches(a.Issue) {
+		if err != nil || projectDigest(current) != projectDigest(a.Project) || p != nil && !p.matches(a.Issue) {
 			return ErrAuthorityStale
 		}
 		return a.Project.Config.checkAdapter()

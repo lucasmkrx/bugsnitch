@@ -8,7 +8,7 @@ Use a private, persistent directory on a local POSIX filesystem with working adv
 
 [Historical pilot preparation](HISTORICAL_PILOT.md#schedule-and-grade) produces the required schema 2 layout. For private incidents, use the same `initialize` function with nonidentifying case IDs. Save the manifest hash, disclosure flag and returned job entries in a schema 2 schedule. Keep upstream tests and solutions outside the worker directories. Verify the case set, intended model, account, limits and approved contents independently before recording the schedule SHA-256. The external schedule pin covers the manifest hash. The coordinator verifies the scheduled inputs. A separate evaluator must check that the manifest actually describes those inputs and that the fixes work.
 
-Each job consists of a single root Git commit with `repair.py` and optionally `LICENSE`, a sibling `job.json`, the default isolated syntax validator and a limit of three or four model turns. Custom validator commands are excluded. Use opaque case IDs containing ASCII letters, digits, underscores and hyphens, beginning with a letter or digit. IDs are case-insensitively unique. Set `JOBS` and `SCHEDULE_SHA` to the approved directory and independently retained digest.
+Each job consists of a single root Git commit with `repair.py` and optionally `LICENSE`, a sibling `job.json`, the default isolated syntax validator and a limit of three, four or seven model turns. Custom validator commands are excluded. Use opaque case IDs containing ASCII letters, digits, underscores and hyphens, beginning with a letter or digit. IDs are case-insensitively unique. Set `JOBS` and `SCHEDULE_SHA` to the approved directory and independently retained digest.
 
 ```sh
 python3 -I -B scripts/incident-batch.py --jobs "$JOBS" \
@@ -16,6 +16,10 @@ python3 -I -B scripts/incident-batch.py --jobs "$JOBS" \
 ```
 
 This read-only preflight checks the entire schedule, including the Git roots, source bytes, ticket and job settings, receipts and turn budget. It needs no provider credentials. The example permits 30 four-turn attempts. The cap includes previous attempts and every scheduled item, even when dispatching one at a time. It bounds model calls, not dollars or tokens. Use account-level spending controls before dispatch. Optional `--rates` supplies [price estimates](INCIDENT_DRIVER.md#evidence). The audit always reports actual billed USD as unknown. Reconcile the provider invoice separately.
+
+## Recheck a held set
+
+Prepare new jobs with `--turns 7` to enable [one review correction](INCIDENT_DRIVER.md#evidence). Pin the same root commits, issue criteria, source bytes, model and private behavior checks as the original jobs. Reproduce the original failures and verify the reference fixes again. Preserve the original attempts in the first report. Use a new schedule and budget for the recheck. For 12 cases the maximum is 84 model turns. The coordinator reserves the full limit even if the first candidate passes. Account for all attempts, including any fresh holds or failed checks. Report direct passes and corrected passes separately. Repeated cases cannot be used as new holdout evidence.
 
 ## Start with one attempt
 

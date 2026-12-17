@@ -70,10 +70,15 @@ for line in sys.stdin:
     if "complete UTF-8 replacement" in directive:
         path = "LICENSE" if mode == "scope" else "repair.py"
         content = "invalid =\n" if mode == "syntax" else "def minutes(s): return s // 60\n"
+        if mode in ("first", "second", "repeat") and "private finding" not in prompt:
+            content = "def minutes(s): return s // 61\n"
         answer = json.dumps({"summary": "private patch", "edits": [{"path": path, "content": content}]})
     elif "Independently" in directive:
         findings = []
-        if mode == "dispute" and "test the reasoning" in directive:
+        deep = "test the reasoning" in directive
+        if mode == "repeat" or mode == "dispute" and deep or (
+            "// 61" in prompt and ((mode == "first" and not deep) or (mode == "second" and deep))
+        ):
             findings.append({"severity": "important", "location": "repair.py", "rationale": "private finding"})
         answer = json.dumps({"summary": "private review", "findings": findings})
     else:
@@ -218,6 +223,73 @@ class Driver(unittest.TestCase):
     def test_review_blocks_export(self):
         row = self.run_job("dispute", status=2)
         self.assertEqual((row["reason"], row["turns"], row["reviews"]), ("review_correction", 4, 2))
+
+    def test_correction_budget_unused_if_clear(self):
+        self.job["common"]["maxTurns"] = 7
+        row = self.run_job()
+        self.assertEqual((row["corrections"], row["turns"], row["reviews"]), (0, 4, 2))
+        self.assertNotIn("rejectedCandidate", row)
+        pilot = runpy.run_path(str(SCRIPT.with_name("historical-pilot.py")))
+        pilot["submitted"](self.folder, self.job, "bugsnitch")
+
+    def assert_corrected(self, mode, turns):
+        self.job["common"]["maxTurns"] = 7
+        row = self.run_job(mode)
+        self.assertEqual((row["corrections"], row["turns"], row["reviews"]), (1, turns, turns - 3))
+        self.assertEqual(len(set(row["evidence"])), turns + 2)
+        self.assertEqual(row["models"][0]["inputTokens"], 41 * turns)
+        self.assertEqual(self.git("rev-parse", row["candidate"] + "^"), row["rejectedCandidate"])
+        self.assertIn("// 61", self.git("show", row["rejectedCandidate"] + ":repair.py"))
+        pilot = runpy.run_path(str(SCRIPT.with_name("historical-pilot.py")))
+        patch, metadata = pilot["submitted"](self.folder, self.job, "bugsnitch")
+        self.assertEqual(metadata["corrections"], 1)
+        self.assertEqual(patch, b"def minutes(s): return s // 60\n")
+        for changes in (dict(rejectedCandidate=self.job["base"]), dict(reviews=2),
+                        dict(corrections=0), dict(evidence=row["evidence"][:-1])):
+            (self.folder / "incident-result.json").write_text(json.dumps(dict(row, **changes)))
+            with self.assertRaises(ValueError):
+                pilot["submitted"](self.folder, self.job, "bugsnitch")
+
+    def test_first_review_correction(self):
+        self.assert_corrected("first", 6)
+
+    def test_second_review_correction(self):
+        self.assert_corrected("second", 7)
+
+    def test_repeat_rejection_stops_before_another_correction(self):
+        self.job["common"]["maxTurns"] = 7
+        row = self.run_job("repeat", status=2)
+        self.assertEqual((row["corrections"], row["turns"], row["reviews"]), (1, 5, 2))
+        self.assertIsNone(row["candidate"])
+        pilot = runpy.run_path(str(SCRIPT.with_name("historical-pilot.py")))
+        patch, metadata = pilot["submitted"](self.folder, self.job, "bugsnitch")
+        self.assertIsNone(patch)
+        self.assertEqual((metadata["status"], metadata["corrections"]), ("held", 1))
+
+    def test_fresh_validation_and_reviews_are_mandatory(self):
+        trial = driver.Trial(None, self.folder, self.job)
+        trial.limit, trial.base, trial.validation = 7, self.job["base"], ["test"]
+        candidate = "b" * 40
+        common = dict(BaseSHA=trial.base, CandidateSHA=candidate)
+        implementation = dict(common, Phase="implement")
+        check = dict(common, id="validation", Phase="validate", ExitCode=0, Command=trial.validation)
+        first = dict(common, id="one", Phase="review", reviewBase=trial.base,
+                     validationId=check["id"], reviewDepth="standard")
+        second = dict(first, id="two", reviewDepth="deep", secondReviewOf=first["id"])
+        good = [implementation, check, first, second]
+        trial.check_round(good, candidate, rejected=False)
+        for stale in (
+            good[:-1],
+            [implementation, dict(check, ExitCode=1), first, second],
+            [implementation, check, dict(first, CandidateSHA="a" * 40), second],
+            [implementation, check, dict(first, validationId="stale"), second],
+            [*good[:-1], dict(second, secondReviewOf="stale")],
+            [*good[:-1], dict(second, Findings=[dict(severity="important")])],
+        ):
+            with self.assertRaises(ValueError):
+                trial.check_round(stale, candidate, rejected=False)
+        with self.assertRaises(ValueError):
+            trial.check_round(good, candidate, rejected=True)
 
     def test_scope_violation(self):
         self.assertEqual(self.run_job("scope", status=1)["turns"], 2)

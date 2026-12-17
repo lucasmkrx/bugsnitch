@@ -2,6 +2,23 @@
 
 Build the runner and its companion with `make runner`, or extract the macOS package for your architecture. Keep `bugsnitch` and `bugsnitch-runner-journal` in the same directory. Put Git and the supported Codex binary on PATH. Run `bin/bugsnitch doctor` from the build tree, or `./bugsnitch doctor` from the extracted package, to check the journal, execution and control protocol versions, bundled SQLite, Git and Codex. This release reports `capacity=1 execution=1 controls=1 attempts=1` on a compatible native helper. The runner uses the current OS account. Its local records live in `os.UserConfigDir()/bugsnitch` (on macOS, `~/Library/Application Support/bugsnitch`). A private absolute `BUGSNITCH_HOME` selects a separate runner identity and journal.
 
+## Download a tested macOS runner
+
+Sign in to GitHub and open the [CI runs](https://github.com/lucasmkrx/bugsnitch/actions/workflows/ci.yml). Choose a successful **push** to `main` at the exact commit you intend to run. Under **Artifacts**, download `bugsnitch-runner-darwin-ARCH-COMMIT-ATTEMPT` for Apple Silicon (`arm64`) or Intel (`amd64`). The name includes the full commit SHA and the run attempt. CI retains the packages for 14 days.
+
+Unzip the download into a new private directory. Compare the SHA-256 in the `.sha256` file with the checksum for that architecture in the run summary. Stop if they differ. In that directory, set `arch` to match your Mac and verify the archive before extracting it.
+
+```sh
+arch=arm64
+archive="bugsnitch-runner-darwin-$arch.tar.gz"
+shasum -a 256 -c "$archive.sha256" &&
+  mkdir -m 700 runner &&
+  tar -xzf "$archive" -C runner &&
+  (cd runner && ./bugsnitch doctor)
+```
+
+Keep the CLI and journal helper together. Follow the [service installation and rollback instructions](OPERATIONS.md#install-the-macos-runner) to update an existing installation. If the artifact has expired, check out the intended commit and [build the package locally](../README.md#verification-and-operations).
+
 ## Select a project
 
 Select a trusted repository and check out the intended base revision. The runner records the current committed HEAD. Each attempt gets its own branch and linked checkout inside the runner's data directory. Existing uncommitted changes in the owner's checkout stay there. Check the checkout's `origin` matches the selected repository on github.com.
@@ -132,6 +149,11 @@ Typed actions in `status` include the version, approver, current PR observation,
 Set `requirePlanReview` to `true` in the private worker configuration to pause a batch attempt after planning. The Work view shows the wait reason and the version reported by the assigned runner. On that computer, inspect the full plan with `local-show --id ATTEMPT_ID` and run `local-continue --id ATTEMPT_ID --version VERSION` to approve that checkpoint. A changed version requires a fresh review. The device still checks GitHub issue identity, live admission and model capacity.
 
 Set `autoCorrect` to `true` to allow at most two automatic corrections after independent review in a foreground batch or an exact-version continuation of a batch attempt. Each correction runs the registered validator and an independent review again. Owner questions, sensitive edits, pauses and execution failures stop the automatic sequence. The option defaults to false for existing and new registrations.
+
+To allow **one correction after a blocking review**, set `"autoCorrect": true`, `"reviewDepth": "deep"` and `"reviewCorrectionLimit": 1` together in the project configuration. Omit the limit to keep the previous batch behavior. The one-correction mode also applies to a local plan approved with `local-continue --id ATTEMPT_ID --version VERSION`. An unversioned local continuation does not opt in. Unattended grants still need correction permission. This mode cannot be combined with `validationRepair`.
+
+The worker checks the registered project and issue again, reads the rejected diff and findings, and records the blocking review ID on the corrective implementation. The new commit has to pass validation and two fresh reviews from separate threads. Another objection leaves the attempt waiting with `review_correction`. Inspect both revisions and the review evidence in `local-show` before deciding how to proceed. Correction permission never authorizes publication.
+
 
 ### Authorize one repair of a public check
 

@@ -287,6 +287,9 @@ export interface State {
       projectId: string;
       number: number;
       status: string;
+      monitored?: boolean;
+      hasHandover?: boolean;
+      retiredMonitor?: boolean;
       head: string;
       target: string;
     }[];

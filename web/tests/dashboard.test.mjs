@@ -21,12 +21,11 @@ const types = {
 async function staticHost() {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
-    const entry =
-      path === "/"
-        ? "/index.html"
-        : path === "/app" || path === "/app/"
-          ? "/app/index.html"
-          : path;
+    const entry = path.endsWith("/")
+      ? path + "index.html"
+      : path === "/app"
+        ? "/app/index.html"
+        : path;
     const file = resolve(staticRoot, "." + entry);
     if (!file.startsWith(staticRoot + "/")) {
       res.writeHead(404).end();
@@ -499,7 +498,9 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
               stages: data.stages.map((s) => ({
                 projectId: s.projectId,
                 number: s.pullNumber,
-                status: "pending_merge",
+                status: s.projectId === "p2" ? "awaiting_handover" : "pending_merge",
+                monitored: s.projectId === "p2",
+                hasHandover: s.projectId === "p2",
               })),
             },
           ];
@@ -536,6 +537,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       await page
         .getByRole("heading", { name: "Payments then storefront · staging" })
         .waitFor();
+      await page.getByText(/Previous handover retained/).waitFor();
       assert.deepEqual(writes.slice(0, 3), [
         ["projects/p1/github", { version: 4 }],
         [
@@ -598,8 +600,8 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       assert.equal(
         source,
         width === 1440
-          ? "/brand/factory-workflow.jpg"
-          : "/brand/factory-workflow-720.jpg",
+          ? "/brand/factory-line.jpg"
+          : "/brand/factory-line-720.jpg",
       );
       const textBounds = await copy.boundingBox();
       const artBounds = await illustration.boundingBox();
@@ -616,6 +618,59 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       assert.equal(await releasePath.getByRole("listitem").count(), 4);
     }
   });
+  await t.test(
+    "public navigation opens the guides and their section links",
+    async (t) => {
+      for (const width of [1440, 360]) {
+        const page = await browser.newPage({
+          viewport: { width, height: 800 },
+        });
+        t.after(() => page.close());
+        const menu = page.getByRole("button", { name: "Main menu" });
+        const navigation = page.getByRole("navigation", {
+          name: "Main navigation",
+        });
+        for (const [name, path] of [
+          ["GitHub issue automation", "/github-issue-automation/"],
+          ["Deployment verification", "/deployment-verification/"],
+        ]) {
+          await page.goto(origin);
+          if (width === 360) {
+            assert.equal(await navigation.isVisible(), false);
+            await menu.click();
+          }
+          const guides = navigation.getByText("Guides", { exact: true });
+          await guides.click();
+          const guide = navigation.getByRole("link", { name });
+          await guide.waitFor();
+          await page.keyboard.press("Escape");
+          assert.equal(await guide.isVisible(), false);
+          await guides.press("Enter");
+          await guide.click();
+          assert.equal(new URL(page.url()).pathname, path);
+          await page
+            .locator(".guide-contents img")
+            .evaluate((img) => img.decode());
+          const contents = page.getByRole("navigation", {
+            name: "On this page",
+          });
+          const links = contents.getByRole("link");
+          assert.equal(await links.count(), 3);
+          for (const link of await links.all()) {
+            const id = await link.getAttribute("href");
+            await link.click();
+            assert.equal(new URL(page.url()).hash, id);
+            assert.ok(await page.locator(id).isVisible());
+          }
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+        }
+      }
+    },
+  );
   await t.test(
     "homepage works on desktop and mobile and opens the workspace",
     async (t) => {
@@ -666,13 +721,13 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         );
         await expectFontFamily(
           page.locator(
-            ".hero-description, .run-narrative > p, .invite-result div span, .factory-grid p, .start-layout p, .footer-identity p",
+            "h1, h2, h3, button, .button, .hero-description, .run-narrative > p, .invite-result div span, .factory-grid p, .start-layout p, .footer-identity p",
           ),
           bodyFamily,
         );
         await expectFontFamily(
           page.locator(
-            "h1, h2, h3, button, .button, .stage-number, pre, code, .issue-ref, .evidence-caption, .approval-note, .footer-meta",
+            ".wordmark, .eyebrow, .stage-number, pre, code, .issue-ref, .evidence-caption, .approval-note, .footer-meta",
           ),
           brandFamily,
         );
@@ -776,6 +831,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         };
 
         await expectStep("Plan", "invite-failure");
+        await showcase.locator(".walkthrough[data-playing]").waitFor();
         const controls = progress.getByRole("button");
         assert.equal(await controls.count(), 4);
         assert.equal(await showcase.getByRole("button").count(), 4);
@@ -966,6 +1022,14 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       const playing = tour.locator(".walkthrough[data-playing]");
       await record.evaluate((card) => card.scrollIntoView({ block: "center" }));
       await playing.waitFor();
+      const autoplay = tour.getByRole("switch", { name: "Autoplay" });
+      await autoplay.click();
+      assert.equal(await autoplay.isChecked(), false);
+      await page.clock.runFor(8500);
+      await expectCurrent("Plan");
+      await autoplay.click();
+      assert.equal(await autoplay.isChecked(), true);
+      await playing.waitFor();
       const numbers = tour.locator(
         '.run-progress button .stage-number[aria-hidden="true"]:visible',
       );
@@ -1063,6 +1127,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         }
         assert.equal(await showcase.locator("article[inert]").count(), 0);
         assert.equal(await showcase.getByRole("button").count(), 0);
+        assert.equal(await showcase.getByRole("switch").count(), 0);
         assert.ok(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,

@@ -212,8 +212,8 @@ func TestGitHubDeploymentMonitor(t *testing.T) {
 		mustExec(t, s.DB, `INSERT INTO incident_issues(workspace_id,project_id,incident_id,installation_id,repository_id,marker,approved_version,status,number,issue_id,github_state,requirements_digest,checked_at,next_run)
             VALUES('personal','p',$1,88,99,'monitor-issue',1,'linked',11,555,'closed',$2,now(),now()+interval '1 day')`, i.ID, criteria)
 		snap, _ := json.Marshal(obj{"state": "MERGED", "mergedSha": merged, "head": candidate, "target": "main", "criteria": criteria})
-		mustExec(t, s.DB, `INSERT INTO pull_observations(workspace_id,project_id,number,issue_number,version,snapshot,policy_version,plan_version)
-            VALUES('personal','p',22,11,1,$1,1,1)`, string(snap))
+		projection := orderedReleaseFixture(t, s, ownerHeaders, candidate)
+		mustExec(t, s.DB, "UPDATE pull_observations SET snapshot=$1 WHERE project_id='p' AND number=22", string(snap))
 		cfg := MonitorConfig{Version: one(t, s).Version, Candidate: candidate, Environment: "staging", Check: "checkout threshold", Deployer: 10, Verifier: 20,
 			PullNumber: 22, PullVersion: 1, FixCheck: "integrated threshold", FixApp: 30}
 		configure := func(want int) {
@@ -248,7 +248,7 @@ func TestGitHubDeploymentMonitor(t *testing.T) {
 		gate(reg.Token, artifact, 20, 409, "Awaiting integrated fix check on the current issue and merged revision")
 		handover := func(build string, want int) {
 			t.Helper()
-			body, err := json.Marshal(obj{"version": 1, "mergedSha": merged, "target": "main", "environment": "staging", "build": build,
+			body, err := json.Marshal(obj{"version": 1, "mergedSha": merged, "target": "main", "environment": cfg.Environment, "build": build,
 				"evidenceDigest": strings.Repeat("b", 64), "summary": "Verified shipping threshold", "testSteps": "Check a 50 dollar cart in staging."})
 			if err != nil {
 				t.Fatal(err)
@@ -262,25 +262,129 @@ func TestGitHubDeploymentMonitor(t *testing.T) {
 		fix(24, 30, merged)
 		gate(reg.Token, artifact, 20, 200, "Verified in environment")
 		handover("different-build", 409)
+		projection("no handover", false, false, 0)
 		handover(artifact, 201)
 		handover(artifact, 201)
+		projection("verified", true, true, 1)
 		var key string
 		if err := s.DB.QueryRow(`SELECT monitor_deployments->>$1 FROM pull_handovers WHERE pull_number=22`, reg.ID).Scan(&key); err != nil || key == "" {
 			t.Fatal(key, err)
 		}
 		send("check_run", 25, obj{"action": "completed", "check_run": obj{"id": 24, "app": obj{"id": 30}, "head_sha": merged, "name": "integrated threshold", "conclusion": "failure", "completed_at": now.Add(time.Minute), "external_id": "bugsnitch/fix/v1 " + reg.ID}}, "github-fixture", 202)
 		gate(reg.Token, artifact, 20, 409, "Verification inconclusive")
+		projection("disputed integrated check", false, false, 1)
 		fix(26, 30, merged)
 		gate(reg.Token, artifact, 20, 200, "Verified in environment")
+		projection("same activation reverified", true, true, 1)
 		inactive := deployment(20, now.Add(2*time.Minute))
 		inactive["deployment_status"].(obj)["id"] = 221
 		inactive["deployment_status"].(obj)["state"] = "inactive"
 		send("deployment_status", 27, inactive, "github-fixture", 202)
 		gate(reg.Token, artifact, 20, 409, "Awaiting deployment")
+		projection("inactive", false, false, 1)
 		send("deployment_status", 28, deployment(20, now.Add(time.Minute)), "github-fixture", 202)
 		gate(reg.Token, artifact, 20, 409, "Awaiting deployment")
+		projection("out-of-order green delivery", false, false, 1)
+		send("deployment_status", 29, deployment(21, now.Add(140*time.Second)), "github-fixture", 202)
+		gate(reg.Token, artifact, 21, 409, "Verification inconclusive")
+		projection("same build on a new activation", false, false, 1)
+		send("check_run", 30, check(35, 20, 21, 12, now.Add(152*time.Second)), "github-fixture", 202)
+		gate(reg.Token, artifact, 21, 200, "Verified in environment")
+		projection("new activation needs its own handover", false, false, 1)
+		handover(artifact, 201)
+		projection("second handover", true, true, 2)
+		cancelled := check(36, 20, 21, 12, now.Add(155*time.Second))
+		cancelled["check_run"].(obj)["conclusion"] = "cancelled"
+		send("check_run", 31, cancelled, "github-fixture", 202)
+		gate(reg.Token, artifact, 21, 409, "Verification inconclusive")
+		projection("inconclusive behavior", false, false, 2)
+		send("check_run", 32, check(37, 20, 21, 12, now.Add(160*time.Second)), "github-fixture", 202)
+		projection("current behavior reverified", true, true, 2)
 		mustExec(t, s.DB, "UPDATE incident_issues SET requirements_digest=$1 WHERE incident_id=$2", strings.Repeat("f", 64), i.ID)
-		gate(reg.Token, artifact, 20, 409, "Awaiting integrated fix check on the current issue and merged revision")
+		gate(reg.Token, artifact, 21, 409, "Awaiting integrated fix check on the current issue and merged revision")
+		projection("requirements changed", false, false, 2)
+		mustExec(t, s.DB, "UPDATE incident_issues SET requirements_digest=$1 WHERE incident_id=$2", criteria, i.ID)
+		projection("subject restored", true, true, 2)
+
+		// The release targets staging. Work and the board require all monitored environments.
+		first := reg
+		cfg.Environment, cfg.Version = "production", one(t, s).Version
+		configure(201)
+		projection("another required target", true, false, 2)
+		mustExec(t, s.DB, "UPDATE deployment_monitors SET created_at=$1 WHERE id=$2", now, reg.ID)
+		production := deployment(22, now.Add(time.Minute))
+		production["deployment"].(obj)["environment"] = "production"
+		production["deployment_status"].(obj)["environment"] = "production"
+		send("deployment_status", 33, production, "github-fixture", 202)
+		fix(34, 30, merged)
+		send("check_run", 35, check(38, 20, 22, 12, now.Add(160*time.Second)), "github-fixture", 202)
+		gate(reg.Token, artifact, 22, 200, "Verified in environment")
+		projection("production needs its handover", true, false, 2)
+		handover(artifact, 201)
+		projection("both required targets", true, true, 3)
+		cfg.Environment, reg = "staging", first
+		gate(reg.Token, artifact, 21, 200, "Verified in environment")
+		disabled, _ := json.Marshal(obj{"monitorId": first.ID})
+		if resp := post(s.listener, base+"/deployment-monitor/disable", disabled, ownerHeaders); resp.Code != 200 {
+			t.Fatal(resp.Body.String())
+		}
+		handover("manual-fallback", 409)
+		projection("retired stage monitor", false, false, 3)
 	})
 
+}
+
+// Plan before merging, then add the monitor through the production HTTP endpoint.
+// A prior audit of this sequence showed that the queue could open on a stale receipt.
+func orderedReleaseFixture(t *testing.T, s fixtureStore, headers map[string]string, head string) func(string, bool, bool, int) {
+	t.Helper()
+	type obj = map[string]any
+	next := strings.Repeat("9", 40)
+	mustExec(t, s.DB, `INSERT INTO projects(id,workspace_id,name,repository) VALUES('q','personal','Consumer','example/consumer');
+		INSERT INTO github_mappings(workspace_id,project_id,installation_id,repository_id) VALUES('personal','q',88,100);
+		INSERT INTO planned_issue_state(workspace_id,project_id,number,github_id,installation_id,repository_id)
+		    VALUES('personal','p',11,555,88,99);
+		INSERT INTO github_project_tickets(workspace_id,project_id,number,project_node,item_node,board_number,github_id)
+		    VALUES('personal','p',11,'board','item',3,555);
+		INSERT INTO devices(id,workspace_id,name,platform) VALUES('d','personal','fixture','test');
+		INSERT INTO device_projects(workspace_id,device_id,project_id) VALUES('personal','d','p')`)
+	mustExec(t, s.DB, `INSERT INTO attempt_reports(id,workspace_id,project_id,device_id,issue_number,base_sha,candidate_sha,phase,state,version)
+		VALUES('delivery','personal','p','d',11,'base',$1,'wrap_up','completed',5)`, head)
+	mustExec(t, s.DB, `INSERT INTO draft_pr_intents(workspace_id,project_id,attempt_id,report_version,policy_version,installation_id,repository_id,issue_number,issue_updated_at,candidate_sha,base_sha,target,marker,status,number)
+		VALUES('personal','p','delivery',5,1,88,99,11,'now',$1,'base','main','delivery','created',22)`, head)
+	mustExec(t, s.DB, `INSERT INTO pull_observations(workspace_id,project_id,number,issue_number,version,snapshot,policy_version,plan_version)
+		VALUES('personal','p',22,11,1,jsonb_build_object('state','OPEN','head',$1::text,'target','main'),1,1),
+		      ('personal','q',23,12,1,jsonb_build_object('state','OPEN','head',$2::text,'target','main'),1,1)`, head, next)
+	plan, _ := json.Marshal(obj{"name": "Audit", "environment": "staging", "requestId": "audit-order", "stages": []obj{
+		{"projectId": "p", "pullNumber": 22, "head": head, "target": "main"},
+		{"projectId": "q", "pullNumber": 23, "head": next, "target": "main"},
+	}})
+	if resp := post(s.listener, "/api/v1/releases", plan, headers); resp.Code != 201 {
+		t.Fatalf("release plan %d %s", resp.Code, resp.Body.String())
+	}
+	return func(phase string, stageReady, finished bool, receipts int) {
+		t.Helper()
+		var stage, action, desired string
+		var held bool
+		var history int
+		err := s.DB.QueryRow(`SELECT status, EXISTS(SELECT FROM release_queue_holds
+			WHERE workspace_id='personal' AND project_id='q' AND pull_number=23),
+			(SELECT action->>'kind' FROM attempt_progression WHERE id='delivery'),
+			coalesce((SELECT desired FROM github_project_status WHERE project_id='p' AND number=11),'active'),
+			(SELECT count(*) FROM pull_handovers WHERE project_id='p' AND pull_number=22)
+			FROM release_stage_status WHERE workspace_id='personal' AND release_id='audit-order' AND position=1`).Scan(&stage, &held, &action, &desired, &history)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantStage, wantAction, wantBoard := "awaiting_handover", "wait_deployment", "active"
+		if stageReady {
+			wantStage = "handed_over"
+		}
+		if finished {
+			wantAction, wantBoard = "finished", "done"
+		}
+		if stage != wantStage || held == stageReady || action != wantAction || desired != wantBoard || history != receipts {
+			t.Fatalf("%s: stage=%s held=%t work=%s board=%s history=%d, want %s %t %s %s %d", phase, stage, held, action, desired, history, wantStage, !stageReady, wantAction, wantBoard, receipts)
+		}
+	}
 }

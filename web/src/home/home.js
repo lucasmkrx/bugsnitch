@@ -4,8 +4,44 @@ if (location.hash.startsWith("#/")) {
   location.replace("/app/" + location.search + location.hash);
 }
 
+const menuToggle = document.querySelector(".menu-toggle");
+const navigation = document.querySelector("#navigation");
+const guides = navigation.querySelector(".guides-menu");
+
+function closeNavigation() {
+  guides.open = false;
+  menuToggle.setAttribute("aria-expanded", "false");
+}
+
+menuToggle.hidden = false;
+menuToggle.addEventListener("click", () => {
+  if (menuToggle.getAttribute("aria-expanded") === "true") closeNavigation();
+  else menuToggle.setAttribute("aria-expanded", "true");
+});
+document.addEventListener("click", ({ target }) => {
+  if (menuToggle.contains(target)) return;
+  if (!navigation.contains(target) || target.closest("a")) closeNavigation();
+});
+document.addEventListener("focusin", ({ target }) => {
+  if (!guides.contains(target)) guides.open = false;
+  if (!navigation.contains(target) && target !== menuToggle) closeNavigation();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (guides.open) {
+    guides.open = false;
+    guides.querySelector("summary").focus();
+  } else if (menuToggle.getAttribute("aria-expanded") === "true") {
+    closeNavigation();
+    menuToggle.focus();
+  }
+});
+matchMedia("(max-width: 760px)").addEventListener("change", closeNavigation);
+
 const walkthrough = document.querySelector(".walkthrough");
+const autoplay = walkthrough.querySelector(".autoplay");
 const record = walkthrough.querySelector(".run-record");
+const playbackHint = record.querySelector(".run-hover-hint");
 const announcement = walkthrough.querySelector(".run-announcement");
 const timeline = record.querySelector(".run-progress");
 const steps = [...timeline.querySelectorAll("button")];
@@ -16,8 +52,7 @@ const canShowDeck = matchMedia(
 const stageDuration = 7000;
 let current = 0;
 let elapsed = 0;
-let hovering =
-  matchMedia("(any-hover: hover)").matches && record.matches(":hover");
+let hovering = false;
 let keyboardInput = true;
 let inView = false;
 let frame;
@@ -57,8 +92,18 @@ function tick(now) {
 
 function syncPlayback() {
   const focused = keyboardInput && record.contains(document.activeElement);
+  playbackHint.textContent = focused
+    ? "Paused"
+    : hovering
+      ? "Move away to resume"
+      : "Hover to pause";
   const playing =
-    canShowDeck.matches && inView && !document.hidden && !hovering && !focused;
+    canShowDeck.matches &&
+    autoplay.getAttribute("aria-checked") === "true" &&
+    inView &&
+    !document.hidden &&
+    !hovering &&
+    !focused;
   walkthrough.toggleAttribute("data-playing", playing);
   if (playing && frame === undefined) {
     walkthrough.setAttribute("data-presented", "");
@@ -69,6 +114,13 @@ function syncPlayback() {
     frame = undefined;
   }
 }
+
+autoplay.addEventListener("click", () => {
+  const enabled = autoplay.getAttribute("aria-checked") === "true";
+  autoplay.setAttribute("aria-checked", String(!enabled));
+  if (enabled) walkthrough.setAttribute("data-manual", "");
+  syncPlayback();
+});
 
 function selectStage(index) {
   current = index;
@@ -83,7 +135,9 @@ function selectStage(index) {
   }
 }
 
-record.addEventListener("pointerenter", (event) => {
+// Jumping to #showcase can move the record under a stationary pointer.
+record.addEventListener("pointermove", (event) => {
+  if (hovering) return;
   if (
     event.pointerType === "mouse" ||
     (event.pointerType === "pen" && event.buttons === 0)
@@ -132,6 +186,7 @@ record.addEventListener("keydown", (event) => {
 });
 
 function updateMode() {
+  autoplay.hidden = !canShowDeck.matches;
   walkthrough.toggleAttribute("data-deck", canShowDeck.matches);
   renderStage();
   syncPlayback();

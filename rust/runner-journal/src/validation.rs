@@ -18,13 +18,18 @@ mod unix {
         worktree::{self, AttemptLocation},
     };
     use serde::Deserialize;
+    use sha2::{Digest, Sha256};
     use std::{
         env,
         fs::{self, File},
         io::{self, Read, Write},
         os::{
             fd::{AsFd, AsRawFd},
-            unix::{ffi::OsStrExt, fs::MetadataExt, process::CommandExt},
+            unix::{
+                ffi::OsStrExt,
+                fs::{MetadataExt, PermissionsExt},
+                process::CommandExt,
+            },
         },
         path::{Path, PathBuf},
         process::{Child, Command, ExitCode, Stdio},
@@ -45,6 +50,7 @@ mod unix {
         worktree: PathBuf,
         project: PathBuf,
         argv: Vec<String>,
+        validator_sha256: Option<String>,
         timeout_seconds: u64,
         home: PathBuf,
         repository: String,
@@ -64,6 +70,8 @@ mod unix {
         DidNotStart,
         InvalidRequest,
         ChangedWorktree,
+        PublicMismatch,
+        ChangedValidator,
     }
 
     struct Scratch(PathBuf);
@@ -87,6 +95,34 @@ mod unix {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    // Copy exactly the bytes we measured. The original file can change between
+    // registration and execution. Never execute it by path after a digest check.
+    // The sandbox can read this copy but can only write to a different scratch.
+    fn pinned_adapter(program: &Path, expected: &str, private: &Path) -> io::Result<PathBuf> {
+        const LIMIT: u64 = 16 << 20;
+        let file = File::open(program)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.mode() & 0o111 == 0 || metadata.len() > LIMIT {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut bytes = Vec::new();
+        file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+        if bytes.is_empty()
+            || bytes.len() as u64 > LIMIT
+            || Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+                != expected
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let dest = private.join("adapter");
+        fs::write(&dest, bytes)?;
+        fs::set_permissions(&dest, fs::Permissions::from_mode(0o500))?;
+        Ok(dest)
     }
 
     fn cancellation(input: &File, duration: Duration) -> io::Result<bool> {
@@ -246,6 +282,8 @@ mod unix {
     fn launch(request: Launch, input: &File) -> io::Result<(Outcome, i32)> {
         if request.version != VERSION
             || !(1..=48).contains(&request.argv.len())
+            || (request.validator_sha256.is_some()
+                && (request.sandbox != "isolated" || request.argv.len() != 1))
             || !(1..=14400).contains(&request.timeout_seconds)
             || !request.project.is_absolute()
             || !request.worktree.is_absolute()
@@ -270,6 +308,16 @@ mod unix {
         }
         let Ok(scratch) = Scratch::new() else {
             return Ok((Outcome::DidNotStart, -1));
+        };
+        let private;
+        let program = if let Some(digest) = &request.validator_sha256 {
+            private = Scratch::new()?;
+            match pinned_adapter(&program, digest, &private.0) {
+                Ok(copy) => copy,
+                Err(_) => return Ok((Outcome::ChangedValidator, -1)),
+            }
+        } else {
+            program
         };
         let Ok(directory) = File::open(&tree) else {
             return Ok((Outcome::DidNotStart, -1));
@@ -315,7 +363,12 @@ mod unix {
             fs::metadata(&tree)
                 .map(|current| (current.dev(), current.ino()) == (open.dev(), open.ino()))
         });
-        if identity.is_err() || !same_directory.unwrap_or(false) {
+        if identity.is_err()
+            || !same_directory.unwrap_or(false)
+            || (request.validator_sha256.is_some()
+                && !request.readiness
+                && worktree::ensure_removable(&tree).is_err())
+        {
             return Ok((Outcome::ChangedWorktree, -1));
         }
         if cancellation(input, Duration::ZERO)? {
@@ -366,7 +419,14 @@ mod unix {
             return Ok((Outcome::DidNotStart, -1));
         }
         match command.spawn() {
-            Ok(child) => supervise(child, input, deadline),
+            Ok(child) => match supervise(child, input, deadline)? {
+                // Only a normal, supervised exit from an isolated, digest-pinned
+                // adapter can emit this closed diagnostic. No text crosses over.
+                (Outcome::Exited, code @ 40..=71) if request.validator_sha256.is_some() => {
+                    Ok((Outcome::PublicMismatch, code))
+                }
+                other => Ok(other),
+            },
             Err(_) => Ok((Outcome::DidNotStart, -1)),
         }
     }

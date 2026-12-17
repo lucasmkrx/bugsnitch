@@ -1,5 +1,5 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions: {contents: read}
 jobs:
   check:
@@ -40,7 +40,25 @@ jobs:
           python3 scripts/smoke.py
       - run: npm --prefix web run test:browser
       - run: node --test examples/checkout/telemetry.test.mjs
-      - run: make checkout-acceptance
+      - name: Reject invalid observations and unsafe rollout decisions
+        run: make factory-tests
+      - name: Rehearse and replay recovery with disposable providers
+        run: |
+          make factory-acceptance FACTORY_OUTPUT="$RUNNER_TEMP/factory"
+          sha256sum "$RUNNER_TEMP/factory/manifest.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain the scripted evidence without checkouts or process logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-rehearsal-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/factory/index.html
+            ${{ runner.temp }}/factory/*.json
+            ${{ runner.temp }}/factory/controls/report.json
+            ${{ runner.temp }}/factory/controls/*/deliveries.json
+            ${{ runner.temp }}/factory/controls/*/provider.json
+            ${{ runner.temp }}/factory/controls/*/observer/observation.json
       - name: Verify two isolated hosted pilot instances
         env:
           POSTGRES_PASSWORD: ephemeral-ci-db
@@ -94,3 +112,12 @@ jobs:
           BUGSNITCH_HOME="$package_dir/profile" "$package_dir/bugsnitch" local-list
           BUGSNITCH_JOURNAL_HELPER="$package_dir/bugsnitch-runner-journal" go test -count=1 ./internal/runner
           "$package_dir/runner-service" install "$package_dir/bugsnitch"
+  portal:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [check, macos-runner]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/publish-portal.yml

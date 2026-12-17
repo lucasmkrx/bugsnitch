@@ -20,7 +20,15 @@ Use `/bugsnitch list` to read pending dispatch decisions and `/bugsnitch resume 
 
 ## Ordered releases and workspace budget
 
-In **Settings → Multi-repository releases**, create a release from freshly inspected open PRs in at least two projects. Add stages in deployment order and select one environment. Each stage records its exact PR head and target. The protected queue holds subsequent stages until the earlier merged PR has a handover in that environment. An uncleared deployment hold on an earlier project in the same environment blocks downstream stages even after a handover. A changed head or target requires a fresh plan. Cancelling an order removes its dependency holds. Handover evidence remains visible on the PR.
+In **Settings → Multi-repository releases**, create a release from freshly inspected open PRs in at least two projects. Add stages in deployment order and select one environment. Each stage pins the PR head and target. A changed head or target requires a fresh plan.
+
+The protected queue checks each earlier stage before it publishes authorization or requests enqueue. For a manual stage, an owner or approver records a handover for the inspected merge in the selected environment. For a monitored stage, every required monitor must verify the current deployment. The handover must identify that exact deployment and build. Redeploying identical bytes requires a fresh check and a new handover.
+
+An inactive deployment, a disputed or inconclusive check, changed issue criteria, or an open deployment hold blocks downstream work. Restoring valid evidence for the **same** activation can make its handover current again. The PR retains the complete handover history. A hold prevents further queue writes. It cannot undo a merge or revoke a check GitHub already accepted.
+
+The order also pins PR monitors added after planning. Disabling or replacing a required monitor leaves the stage blocked. Review the replacement and cancel the old order explicitly before changing the release procedure. Cancellation removes that order's dependencies. Separate deployment holds remain in force.
+
+Work and GitHub Projects track all required environments for the PR. A staging release can advance while the ticket still awaits its production handover. When current evidence lapses, Work returns to waiting and the next successful board sync moves the ticket back to **In Progress**. Both can finish again once every required target has a current handover.
 
 **Settings → Monthly workspace turn budget** covers model starts on paired runners, including worker, manager, planner and proof turns. Duplicate authorizations consume one turn. The monthly counter uses UTC, including failed attempts that acquired a turn. Zero blocks new starts and a blank limit removes the ceiling. Standalone unpaired execution has its own local authority.
 

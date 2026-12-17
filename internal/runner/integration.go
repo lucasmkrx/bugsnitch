@@ -14,25 +14,27 @@ import (
 )
 
 type IntegrationCheck struct {
-	ValidationSandbox string   `json:"validationSandbox,omitempty"`
-	ID                string   `json:"id"`
-	Attempt           string   `json:"attemptId"`
-	Workspace         string   `json:"workspace"`
-	Repository        string   `json:"repository"`
-	TargetRef         string   `json:"targetRef"`
-	TargetSHA         string   `json:"targetSha"`
-	CandidateSHA      string   `json:"candidateSha"`
-	CombinedSHA       string   `json:"combinedSha,omitempty"`
-	CriteriaVersion   string   `json:"criteriaVersion"`
-	Policy            string   `json:"policy"`
-	Worktree          string   `json:"worktree"`
-	Status            string   `json:"status"`
-	ExitCode          *int     `json:"exitCode,omitempty"`
-	Command           []string `json:"command"`
-	CreatedAt         string   `json:"createdAt"`
-	UpdatedAt         string   `json:"updatedAt"`
-	CleanedAt         string   `json:"cleanedAt,omitempty"`
-	ArchiveRef        string   `json:"archiveRef,omitempty"`
+	EvidenceSHA256    string            `json:"evidenceSha256,omitempty"`
+	PublicValidation  *PublicValidation `json:"publicValidation,omitempty"`
+	ValidationSandbox string            `json:"validationSandbox,omitempty"`
+	ID                string            `json:"id"`
+	Attempt           string            `json:"attemptId"`
+	Workspace         string            `json:"workspace"`
+	Repository        string            `json:"repository"`
+	TargetRef         string            `json:"targetRef"`
+	TargetSHA         string            `json:"targetSha"`
+	CandidateSHA      string            `json:"candidateSha"`
+	CombinedSHA       string            `json:"combinedSha,omitempty"`
+	CriteriaVersion   string            `json:"criteriaVersion"`
+	Policy            string            `json:"policy"`
+	Worktree          string            `json:"worktree"`
+	Status            string            `json:"status"`
+	ExitCode          *int              `json:"exitCode,omitempty"`
+	Command           []string          `json:"command"`
+	CreatedAt         string            `json:"createdAt"`
+	UpdatedAt         string            `json:"updatedAt"`
+	CleanedAt         string            `json:"cleanedAt,omitempty"`
+	ArchiveRef        string            `json:"archiveRef,omitempty"`
 }
 
 const integrationTable = "CREATE TABLE IF NOT EXISTS integration_checks(id TEXT PRIMARY KEY,attempt_id TEXT NOT NULL REFERENCES journal_attempts(id),data TEXT NOT NULL); "
@@ -194,6 +196,14 @@ func checkCombined(ctx context.Context, id, ref, expected string) (IntegrationCh
 	if a.State != "completed" || a.CandidateSHA == "" {
 		return c, errors.New("integration check requires a completed local candidate")
 	}
+	if err = a.checkRepairSubject(); err != nil {
+		return c, err
+	}
+	if a.Project.Config.ValidationRepair != nil {
+		if _, _, err = a.PassingReview(a.reviewBase()); err != nil {
+			return c, err
+		}
+	}
 	var reviewed bool
 	for _, item := range a.Artifacts {
 		if item.Phase != "review" || item.CandidateSHA != a.CandidateSHA || item.IssueVersion != a.Issue.UpdatedAt {
@@ -236,6 +246,9 @@ func checkCombined(ctx context.Context, id, ref, expected string) (IntegrationCh
 	}
 	finish := func(status string, e error) (IntegrationCheck, error) {
 		c.Status = status
+		if status == "passed" {
+			c.EvidenceSHA256 = c.digest()
+		}
 		return c, errors.Join(e, c.save())
 	}
 	combined, err := integrationGit(ctx, "combine", c, a)
@@ -251,6 +264,7 @@ func checkCombined(ctx context.Context, id, ref, expected string) (IntegrationCh
 		return c, err
 	}
 	c.ExitCode, err = validateCombined(ctx, &a, &c)
+	c.PublicValidation = a.Project.Config.ValidationRepair.evidence(c.CombinedSHA, c.ExitCode, err)
 	if errors.Is(err, errValidationUnconfirmed) {
 		return finish("validation_unconfirmed", err)
 	}
@@ -265,6 +279,9 @@ func checkCombined(ctx context.Context, id, ref, expected string) (IntegrationCh
 		return finish("unverified", err)
 	}
 	if err = verifyIssue(ctx, a.Issue); err != nil {
+		return finish("stale", err)
+	}
+	if err = a.checkRepairSubject(); err != nil {
 		return finish("stale", err)
 	}
 	return finish("passed", nil)

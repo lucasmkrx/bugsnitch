@@ -4,6 +4,20 @@ import { enc, post, type State } from "./api";
 import { Field, Panel, human } from "./ui";
 import type { Run } from "./actions";
 
+function stageLabel(
+  stage: NonNullable<State["releases"]>[number]["stages"][number],
+) {
+  if (stage.retiredMonitor)
+    return "Required monitor disabled. Create a new release plan.";
+  if (stage.status === "handed_over" && stage.monitored !== undefined)
+    return stage.monitored ? "Verified and handed over" : "Manual handover";
+  if (stage.monitored && stage.status === "awaiting_handover")
+    return stage.hasHandover
+      ? "Previous handover retained. Current deployment needs verification and handover."
+      : "Waiting for deployment verification and handover";
+  return human(stage.status);
+}
+
 export function Releases({
   state,
   run,
@@ -34,7 +48,7 @@ export function Releases({
             <ol>
               {r.stages.map((s) => (
                 <li key={s.projectId + "/" + s.number}>
-                  {name(s.projectId)} #{s.number} · {human(s.status)}
+                  {name(s.projectId)} #{s.number} · {stageLabel(s)}
                 </li>
               ))}
             </ol>

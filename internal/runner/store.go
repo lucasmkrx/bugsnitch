@@ -53,6 +53,7 @@ type StageSettings struct {
 	TimeoutSeconds int    `json:"timeoutSeconds,omitempty"`
 }
 type Config struct {
+	ValidationRepair         *ValidationRepair        `json:"validationRepair,omitempty"`
 	ReviewDepth              string                   `json:"reviewDepth,omitempty"`
 	EditDirectories          []string                 `json:"editDirectories,omitempty"`
 	ValidationSandbox        string                   `json:"validationSandbox,omitempty"`
@@ -78,6 +79,8 @@ type Finding struct {
 	Rationale string `json:"rationale"`
 }
 type Artifact struct {
+	PublicValidation                                                                     *PublicValidation `json:"publicValidation,omitempty"`
+	Disproof                                                                             []Disproof        `json:"disproof,omitempty"`
 	ReviewDepth                                                                          string            `json:"reviewDepth,omitempty"`
 	ReviewBase                                                                           string            `json:"reviewBase,omitempty"`
 	ValidationID                                                                         string            `json:"validationId,omitempty"`
@@ -103,6 +106,7 @@ type Attempt struct {
 	Steward                *StewardSubject    `json:"steward,omitempty"`
 	LocalRunScope          *protocol.RunScope `json:"localRunScope,omitempty"`
 	UnattendedGrant        string             `json:"unattendedGrant,omitempty"`
+	Repair                 *RepairDecision    `json:"repair,omitempty"`
 	OwnerAnswer            string             `json:"ownerAnswer,omitempty"`
 	OwnerQuestion          string             `json:"ownerQuestion,omitempty"`
 	PendingSensitivePath   string             `json:"pendingSensitivePath,omitempty"`
@@ -237,14 +241,19 @@ func (a *Attempt) persist(claim bool) error {
 	a.Version, a.UpdatedAt = next.Version, next.UpdatedAt
 	return nil
 }
+func (artifact Artifact) digest() string {
+	artifact.ID = ""
+	identity, _ := json.Marshal(artifact)
+	return fmt.Sprintf("%x", sha256.Sum256(identity))
+}
+
 func (a *Attempt) add(artifact Artifact) {
 	artifact.At = now()
 	artifact.BaseSHA = a.BaseSHA
 	artifact.CandidateSHA = a.CandidateSHA
 	artifact.IssueVersion = a.Issue.UpdatedAt
 	artifact.Policy = a.Project.Config.editPolicy()
-	identity, _ := json.Marshal(artifact)
-	artifact.ID = fmt.Sprintf("%x", sha256.Sum256(identity))
+	artifact.ID = artifact.digest()
 	a.Artifacts = append(a.Artifacts, artifact)
 	evidence := StageEvidence{DurationMS: artifact.DurationMS, Phase: artifact.Phase, CandidateSHA: artifact.CandidateSHA, ChangedFiles: len(artifact.ChangedFiles), ExitCode: artifact.ExitCode}
 	for _, f := range artifact.Findings {

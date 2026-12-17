@@ -38,7 +38,8 @@ jobs:
           container=$(docker run -d --rm -p 127.0.0.1::8080 "$tag")
           trap 'docker stop "$container" >/dev/null' EXIT
           origin="http://$(docker port "$container" 8080/tcp)"
-          curl --fail --silent --show-error --retry 8 --retry-connrefused "$origin/" >/dev/null
+          # Docker can accept a connection before nginx is ready. Let the
+          # verifier retry the complete journey on both refusal and reset.
           python3 deploy/verify-homepage.py "$origin"
 
       - name: Authenticate to Google Cloud

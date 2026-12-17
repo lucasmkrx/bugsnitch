@@ -314,7 +314,7 @@ func progressAttempt(ctx context.Context, p selectionProject, g unattendedGrant,
 		req.Operation, req.ApprovalVersion, req.Follow = "follow", next.Draft.ApprovalVersion, true
 		return send(ctx, p.enrolled, "draft-delivery", req, &ShipReceipt{})
 	case "prepare_signoff":
-		return prepareSignoff(ctx, p.enrolled, g, a, next.Pull, next.PreparedEvidence != nil)
+		return prepareSignoff(ctx, p.enrolled, g, a, next.Pull, next.PreparedEvidence)
 	}
 	return nil
 }
@@ -342,7 +342,7 @@ func publishUnattended(ctx context.Context, p profile, a runner.Attempt, approva
 	return send(ctx, p, "draft-delivery", req, &ShipReceipt{})
 }
 
-func prepareSignoff(ctx context.Context, p profile, g unattendedGrant, a runner.Attempt, pull *protocol.ObservedPull, prepared bool) error {
+func prepareSignoff(ctx context.Context, p profile, g unattendedGrant, a runner.Attempt, pull *protocol.ObservedPull, prepared *protocol.PreparedSignoff) error {
 	if pull == nil || pull.State != "OPEN" || pull.Head != a.CandidateSHA || pull.Target != g.PublishTarget {
 		return nil
 	}
@@ -360,17 +360,18 @@ func prepareSignoff(ctx context.Context, p profile, g unattendedGrant, a runner.
 			return err
 		}
 	}
-	if pull.Checks != "SUCCESS" || prepared {
+	if pull.Checks != "SUCCESS" || pull.Review == "CHANGES_REQUESTED" {
 		return nil
 	}
 	checks, err := runner.Checks(a.ID)
 	if err != nil {
 		return err
 	}
-	for _, c := range checks {
-		if c.CandidateSHA == a.CandidateSHA && c.TargetSHA == pull.Base && c.CriteriaVersion == a.Issue.UpdatedAt && c.Status == "passed" && c.ExitCode != nil && *c.ExitCode == 0 {
-			return reportPreparedEvidence(ctx, p, a, pull, c)
-		}
+	if c, ok := runner.LatestCombined(checks, a.CandidateSHA, pull.Base); ok {
+		return reportPreparedEvidence(ctx, p, a, pull, c, prepared)
+	}
+	if prepared != nil {
+		return runner.ErrAuthorityStale
 	}
 	key := fmt.Sprintf("combined_validation:%x", sha256.Sum256([]byte(pull.Base+" "+pull.Target)))
 	return g.effect(ctx, a, key, false, func() error {
@@ -382,26 +383,27 @@ func prepareSignoff(ctx context.Context, p profile, g unattendedGrant, a runner.
 		if err != nil {
 			return err
 		}
-		return reportPreparedEvidence(ctx, p, a, pull, c)
+		return reportPreparedEvidence(ctx, p, a, pull, c, nil)
 	})
 }
 
-func reportPreparedEvidence(ctx context.Context, p profile, a runner.Attempt, pull *protocol.ObservedPull, c runner.IntegrationCheck) error {
-	base := a.BaseSHA
-	if a.Steward != nil {
-		base = a.Steward.OriginalBase
-	}
-	_, reviewID, err := a.PassingReview(base)
-	if err != nil {
-		return err
-	}
-	combined := fmt.Sprintf("%x", sha256.Sum256([]byte(c.ID+" "+c.TargetSHA+" "+c.CandidateSHA+" "+c.CombinedSHA)))
-	review := fmt.Sprintf("%x", sha256.Sum256([]byte(reviewID+" "+base+" "+a.CandidateSHA)))
-	req := progressionRequest{Protocol: protocol.Version, AttemptID: a.ID, Version: a.Version, Prepared: &protocol.PreparedSignoff{
-		PullNumber: pull.Number, InspectionVersion: pull.Version, Base: pull.Base, IndependentReview: review, CombinedValidation: combined,
-	}}
-	_, err = fetchProgression(ctx, p, a, req)
-	return err
+func reportPreparedEvidence(ctx context.Context, p profile, a runner.Attempt, pull *protocol.ObservedPull, c runner.IntegrationCheck, prepared *protocol.PreparedSignoff) error {
+	return a.WithSignoffEvidence(ctx, *pull, c.ID, func(proof protocol.PreparedSignoff) error {
+		if prepared == nil {
+			req := progressionRequest{Protocol: protocol.Version, AttemptID: a.ID, Version: a.Version, Prepared: &proof}
+			next, err := fetchProgression(ctx, p, a, req)
+			if err != nil {
+				return err
+			}
+			prepared = next.PreparedEvidence
+		}
+		// The server keeps the first receipt per inspection. A concurrent
+		// conflicting receipt cannot acknowledge this device's evidence.
+		if prepared == nil || *prepared != proof {
+			return runner.ErrAuthorityStale
+		}
+		return nil
+	})
 }
 
 type unattendedProgress struct {

@@ -2,6 +2,22 @@
 
 The rebuild started on `rebuild/bugsnitch-v2` from clean main at `833637906ffc7d7de633b0de64e58c0636cd3bfd` in lucasmkrx/bugsnitch. The previous application was a TypeScript VS Code extension. Its history, MPL-2.0 license, trademarks and brand assets are preserved. [Implementation PR](https://github.com/lucasmkrx/bugsnitch/pull/24)
 
+## Local factory rehearsal · December 16, 2026
+
+This run used release binaries built on macOS, a disposable PostgreSQL cluster, Chromium, a Git remote, fixture providers and scripted models. The [runbook](FACTORY_OPERATIONS.md) describes the trust boundaries and live acceptance steps.
+
+| Exercise | Observed result |
+| --- | --- |
+| Bounded validation repair | A reproducible public failure allowed one correction. Both reviewers checked the corrected candidate. Repeat failure, changed validation and revocation stopped progression. |
+| Interrupted publication | The worker died after the remote created a draft. Its replacement recovered the same draft. The provider recorded one creation. |
+| Deployment verification | Chromium checked 100,008 inputs on each of two deployments of identical bytes. The stale recurrence left verification intact. The current recurrence blocked promotion. |
+| Fault controls | All 15 matched the expected outcome. Six passed, five held, the crash and overfit patch failed, and two had insufficient evidence. |
+| Replay | After extraction the verifier reproduced the HTML report byte for byte. It rejected a wrong manifest hash, a changed repair receipt and a changed observer record. |
+
+The SHA-256 of this rehearsal's version 2 manifest is `d547882c600ef188b5bb299b8ff3ae14f69db4e03ac11091d1d91887463479ae`. Each new run has distinct identities and a new hash. Keep the digest separately from each archive.
+
+The traffic, rollback and attestation tests used simulated provider responses. This local run provides no live shadow comparison, GitHub-hosted signing result, external deployment, billed-model estimate or seven-day recovery measurement.
+
 ## Factory acceptance · November 24, 2026
 
 | Exercise | Observed result |

@@ -49,4 +49,14 @@ if [ -z "${BUGSNITCH_TEST_DATABASE_URL:-}" ]; then
         -o "-c listen_addresses='' -k $cluster -p 54939" start >/dev/null
     export BUGSNITCH_TEST_DATABASE_URL="postgresql:///postgres?host=$cluster&port=54939&user=bugsnitch_test&sslmode=disable"
 fi
-BUGSNITCH_TEST_CHECKOUT=1 go test -count=1 -v -timeout 5m -run '^TestCheckoutAcceptance$' ./internal/incidents
+case "${1:-checkout}" in
+    checkout) BUGSNITCH_TEST_CHECKOUT=1 go test -count=1 -v -timeout 5m -run '^TestCheckoutAcceptance$' ./internal/incidents ;;
+    factory) python3 -B scripts/factory-rehearsal.py run --output "${2:?provide a new evidence directory}" ;;
+    suite)
+        unset BUGSNITCH_TEST_LIVE_CHECKOUT BUGSNITCH_TEST_LIVE_CODEX
+        export BUGSNITCH_TEST_DSN="$BUGSNITCH_TEST_DATABASE_URL"
+        cargo test --locked -p bugsnitch-server-migrate --test database -- --ignored
+        go test -race -count=1 ./...
+        ;;
+    *) echo 'Expected checkout, factory, suite or check-browser.' >&2; exit 2 ;;
+esac

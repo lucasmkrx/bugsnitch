@@ -41,7 +41,7 @@ func TestProtectedQueueReconcilesAndChecksSignedGroup(t *testing.T) {
 	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var guarded, enqueued, multiple, retarget, localOnly atomic.Bool
+	var guarded, enqueued, multiple, retarget, localOnly, addMonitor atomic.Bool
 	var enqueues, groupChecks, headChecks atomic.Int32
 	checks := map[string]obj{}
 	rules := []obj{{"type": "merge_queue", "parameters": obj{"merge_method": "MERGE"}}, {"type": "required_status_checks", "parameters": obj{"required_status_checks": []obj{{"context": guard, "integration_id": 9}, {"context": "compile", "integration_id": 7}}}}}
@@ -135,6 +135,15 @@ func TestProtectedQueueReconcilesAndChecksSignedGroup(t *testing.T) {
 		case "/repos/example/test/git/ref/heads/" + groupRef:
 			val = obj{"ref": "refs/heads/" + groupRef, "object": obj{"sha": group, "type": "commit"}}
 		case "/repos/example/test/git/commits/" + group:
+			if addMonitor.Swap(false) {
+				_, err := db.ExecContext(r.Context(), `INSERT INTO deployment_monitors(id,workspace_id,project_id,incident_id,
+					environment,candidate,deployer_id,verifier_app_id,check_name,monitor_seconds,minimum_exposures,
+					installation_id,repository_id,gate_hash,pull_number)
+					VALUES('upstream-monitor','personal','up','incident','staging','merge',3,4,'behavior',0,0,10,12,'gate',12)`)
+				if err != nil {
+					return nil, err
+				}
+			}
 			parents := []obj{{"sha": base}, {"sha": head}}
 			if multiple.Load() {
 				parents[1]["sha"] = strings.Repeat("e", 40)
@@ -230,6 +239,24 @@ func TestProtectedQueueReconcilesAndChecksSignedGroup(t *testing.T) {
 		t.Fatal("incompatible group accepted", err)
 	}
 	multiple.Store(false)
+	// A manual upstream handover is valid until its PR gains a required
+	// monitor between permit consumption and the final merge-group check.
+	sqlRun(`INSERT INTO projects(id,workspace_id,name,repository) VALUES('up','personal','Upstream','example/upstream');
+		INSERT INTO github_mappings(workspace_id,project_id,installation_id,repository_id) VALUES('personal','up',10,12);
+		INSERT INTO incidents(id,workspace_id,project_id,source,group_key,observed,expected,steps,first_seen,last_seen,occurrences)
+			VALUES('incident','personal','up','sentry','group','error','ok','checkout',now(),now(),1);
+		INSERT INTO pull_observations(workspace_id,project_id,number,issue_number,version,snapshot,policy_version,plan_version)
+			VALUES('personal','up',12,4,1,'{"state":"MERGED","head":"head","mergedSha":"merge","target":"main"}',1,0);
+		INSERT INTO pull_handovers(workspace_id,project_id,pull_number,inspection_version,merged_sha,target,environment,build,evidence_digest,summary,test_steps,actor_role,actor_id)
+			VALUES('personal','up',12,1,'merge','main','staging','build','digest','summary','steps','owner','owner');
+		INSERT INTO release_plans(workspace_id,id,name,environment) VALUES('personal','order','Upstream first','staging');
+		INSERT INTO release_stages VALUES('personal','order',1,'up',12,'head','main')`)
+	sqlRun(`INSERT INTO release_stages VALUES('personal','order',2,'p',18,$1,'main')`, head)
+	addMonitor.Store(true)
+	if err = advance(); err != nil || addMonitor.Load() || state() != "held" || groupChecks.Load() != 0 {
+		t.Fatal("upstream handover invalidated during inspection", state(), groupChecks.Load(), err)
+	}
+	sqlRun("UPDATE release_plans SET cancelled_at=now(); UPDATE pull_queue_permits SET state='queued'")
 	if err = advance(); err == nil || groupChecks.Load() != 1 || state() != "queued" {
 		t.Fatal("uncertain group check", err)
 	}
@@ -283,8 +310,13 @@ func TestProtectedQueueReconcilesAndChecksSignedGroup(t *testing.T) {
 		t.Fatal("fresh review", decision, err)
 	}
 	pulls, err := s.List(ctx, "personal")
-	if err != nil || len(pulls) != 1 || pulls[0].SignOff != nil || pulls[0].Version <= req.Version {
-		t.Fatal("stale sign-off survived renew", err)
+	if err != nil || len(pulls) != 2 {
+		t.Fatal("expected both stages", len(pulls), err)
 	}
-
+	for _, pull := range pulls {
+		if pull.ProjectID == "p" && pull.Number == 18 && pull.SignOff == nil && pull.Version > req.Version {
+			return
+		}
+	}
+	t.Fatal("stale sign-off survived renew")
 }

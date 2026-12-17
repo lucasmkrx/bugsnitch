@@ -48,8 +48,10 @@ func syncBoardStatus(ctx context.Context, db *sql.DB, app boardStatusWriter, act
 	}
 	err = app.SetProjectStatus(ctx, installation, repository, repo, number, githubID, board, item, option)
 	if err == nil {
-		_, err = tx.ExecContext(ctx, `UPDATE github_project_status SET applied=desired,failures=0,reason='',next_run=now()
-		    WHERE workspace_id=$1 AND project_id=$2 AND number=$3`, workspace, project, number)
+		// The live verdict can change during the network call. Record only
+		// the option GitHub accepted so the next pass can reconcile it.
+		_, err = tx.ExecContext(ctx, `UPDATE github_project_status SET applied=$4,failures=0,reason='',next_run=now()
+		    WHERE workspace_id=$1 AND project_id=$2 AND number=$3`, workspace, project, number, desired)
 	} else {
 		delay := min(time.Minute<<min(failures, 6), time.Hour)
 		reason := "GitHub status update deferred. Check the App’s Projects permission and the configured Status option."

@@ -79,6 +79,8 @@ In the [Bugsnitch engineering case study](https://lucasgmarques.com/projects/bug
 
 ## Verification and operations
 
+Run `make factory-acceptance` to rehearse an isolated repair, interrupt a draft worker, verify a redeployment in Chromium and replay the fault controls. The output includes an offline report and a manifest digest. [Factory runbook](docs/FACTORY_OPERATIONS.md)
+
 Build and test from the repository root.
 
 ```sh

@@ -205,6 +205,9 @@ func publishRef(ctx context.Context, a Attempt, remote, protocol, target string,
 				return err
 			}
 		}
+		if err := a.checkRepairSubject(); err != nil {
+			return err
+		}
 		// The lease binds creation or fast-forward to the state previously reviewed.
 		_, pushErr := run("push", "--porcelain", "--force-with-lease="+ref+":"+expected, "--", remote, a.CandidateSHA+":"+ref)
 		current, err = read()

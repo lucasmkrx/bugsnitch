@@ -30,6 +30,9 @@ func CheckProjectReadiness(ctx context.Context, workspace, repo, checkout string
 	if err != nil || program != p.Config.Validate[0] {
 		return append(checks, ReadinessCheck{"Validator", false, "Install the configured validator outside the checkout and run bugsnitch project-add again."})
 	}
+	if err := p.Config.checkAdapter(); err != nil {
+		return append(checks, ReadinessCheck{"Validator", false, err.Error()})
+	}
 	if p.Config.ValidationSandbox == "isolated" {
 		launcher := "/usr/bin/bwrap"
 		if runtime.GOOS == "darwin" {
@@ -70,8 +73,12 @@ func probeProjectValidator(ctx context.Context, p Project) (string, error) {
 	if secs == 0 {
 		secs = 600
 	}
-	_, err = runNativeValidation(ctx, validationLaunch{Version: 1, Readiness: true,
+	params := validationLaunch{Version: 1, Readiness: true,
 		Worktree: source, Project: p.Path, Repository: p.Repository, Argv: p.Config.Validate,
-		Sandbox: p.Config.ValidationSandbox, TimeoutSeconds: secs})
+		Sandbox: p.Config.ValidationSandbox, TimeoutSeconds: secs}
+	if profile := p.Config.ValidationRepair; profile != nil {
+		params.ValidatorSHA256 = profile.ValidatorSHA256
+	}
+	_, err = runNativeValidation(ctx, params)
 	return revision, err
 }

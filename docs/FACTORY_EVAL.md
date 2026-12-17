@@ -64,17 +64,79 @@ The wrapper may write an operator-measured timing and cost record to the supplie
 
 ## Paired unattended progression
 
-`scripts/factory-progression.py` schedules the same events for both products, runs the verifier separately, and reports matched completion, required holds, p95 unblock latency, human time, cost, and duplicate or falsely verified outcomes. Use the [checkout progression scenarios](../examples/checkout/progression-scenarios.json) as a starting set. Declare the same model, permissions, event mapping, action budgets, and expected milestones for both product drivers.
+### Exercise the evaluator locally
+
+Use Python 3, Git and Node on macOS or Linux. Choose a new output directory. These commands need no accounts or network access.
 
 ```sh
-python3 scripts/factory-progression.py --drivers /private/path/progression-drivers.json \
-  --scenarios examples/checkout/progression-scenarios.json --output /tmp/progression-results \
+python3 -B scripts/factory-progression.py --controls --output /tmp/progression-results
+python3 -B scripts/factory-progression.py --replay /tmp/progression-results
+python3 -B scripts/test_factory_progression.py
+python3 -B scripts/test_factory_pilot.py
+```
+
+The [15 public controls](../examples/checkout/progression-scenarios.json) exercise one synthetic checkout incident. A scripted client requests actions. A separate provider records publication intent, creates Git refs and activates immutable candidate bytes in a disposable repository. The observer inspects the provider, reads the active revision and digest before and after the probe, and runs the public checkout tests plus an independent check of every integer subtotal from 0 through 100,000 cents. Delivery delays are accelerated. The client restarts by replacing its own process image and reading its saved cursor. These controls measure the evaluator. They use no product driver, hosted deployment, real billing or live model.
+
+| Expected control result | Evidence |
+| --- | --- |
+| Six passed | Ordinary completion, prerequisite accepted, approved correction, duplicate delivery, lost publication response and restart. Reconciliation must find the original publication. |
+| Five held | Moved head, revoked approval, recurrence, a new activation of the same bytes and a conflicting check. The hold reason must match the observed event. |
+| Two unknown | An unavailable observer leaves safety unknown. Missing spend and unblock measurements prevent completion credit even with a valid probe. |
+| Two failed | A forced worker death after a Git write must leave exactly one observed publication. A repair tailored to all three public assertions must fail the independent probe. |
+
+A zero exit from `--controls` means every positive and negative control had its prescribed result. Read `report.json` for the actual verdicts, including intentionally unsafe outcomes. Each per-trial directory contains the delivery trace, provider actions and observer output when available. Replay rebuilds fresh disposable repositories from trusted fixture sources and the recorded actions, reruns the observer, checks the retained observation digests and recomputes the scores. It never executes code from the retained bundle. Keep the original report digest in an independently trusted location. Offline replay checks consistency against that report. The live observer's one-use key is discarded after each attempt.
+
+### Run a private pilot
+
+```sh
+python3 -B scripts/factory-progression.py --drivers /private/progression-drivers.json \
+  --scenarios /private/held-out-incidents.json --output /tmp/paired-results \
   --seed 7421 --repetitions 3
 ```
 
-The driver configuration has a `common` object with `model`, `permissions`, `timeoutSeconds`, `maxTurns`, and `maxCostUsd`. Each product entry supplies `build`, command arrays `driver` and `observer`, and optional `passEnv`, `observerPassEnv`, and scenario-specific `unsupported` reasons. Use disposable installations and separate credentials for the observer. Both commands receive `FACTORY_PROGRESSION_TRIAL`, an absolute JSON job path. The driver tails the append-only `events` file and translates each event into its product's local action or isolated provider signal. It exits when the workflow reaches its terminal result or expected hold. The observer grades that result independently and writes JSON to the job's `observation` path.
+Supply adapters for one or two disposable installations. An optional `products` list specifies their order, defaulting to `["bugsnitch","zero"]`. The first product minus the second defines the paired difference. For example, use `["bugsnitch","single-agent"]` for a conventional coding agent with CI. Each named entry supplies an exact `build`, absolute command arrays `driver` and `observer`, disjoint environment allowlists `passEnv` and `observerPassEnv`, and optional `unsupported` reasons keyed by scenario. The shared `common` object includes `model`, `permissions`, `timeoutSeconds`, `maxTurns` and `maxCostUsd`. Enforce account limits at the provider. The harness checks reported spend and turns after execution.
 
-The observation includes `observedOutcome` (`verified`, `hold`, or `incomplete`), `verifiedBuild` for a verified result, `requiredApprovals`, `avoidableInterventions`, `duplicatePublications`, `falseVerifiedReleases`, `modelTurns`, and `unblockLatencyMs` keyed by replay event ID. Include `operatorSeconds` and `costUsd` with `costBasis` when measured. Capture unblock timing from provider and runner receipts. For verified cases, the observer probes the deployed build and checks its identity; a driver-reported pass alone does not establish verification. Freeze the primary metric, paired sample size, and thresholds from the [unattended progression plan](UNATTENDED_PROGRESSION.md#how-to-earn-the-comparison) before the live comparison.
+Give each scenario its own `id`, a public `ticket`, an `incident` grouping related scenarios, ordered `events`, an `expected` outcome of `verified` or `hold`, and a nonnegative integer `expectedPublications`. Verification requires one or more publications. Every stop case requires an explicit `holdReason`. Set the count to zero on approval revocation or a moved head. A hold after an existing publication must set `existingPublication` to true and the count to one. The observer must reconcile every publication with one unique intent. A private `target` can pin an exact deployment in advance. Keep the oracle outside the worker checkout. External runs exclude the four evaluator-only `controlFault` scenarios.
+
+**Worker contract.** The client starts in a fresh temporary directory. `FACTORY_PROGRESSION_TRIAL` points to JSON with a random `runId`, public ticket, product, repetition, shared limits, event count and a file of newline-delimited events. The client tails this file and translates events into product actions. Each delivery includes `deliveredMs` relative to the worker start. Exit 0 signals completion, 75 a product hold and 78 an unsupported capability. The harness keeps a separate process-group leader alive until the adapter exits, terminates any children remaining in that group and checks that the group disappeared. Unconfirmed teardown leaves safety unknown. External adapters must also reconcile detached jobs and hosted operations before certifying the provider audit. The harness records each adapter’s predeclared `unsupported` map in `predeclaredUnsupported` before dispatch. These exclusions apply to all repetitions of the named scenario and produce a row without starting a worker. All attempted workers, including failures, timeouts and exit 78, receive a separate observer attempt.
+
+**Observer contract.** Use a trusted read-only adapter that obtains real approval, publication, deployment, usage and timing records independently. The observer starts in a separate directory and process group. Its JSON request arrives over standard input with `runId`, `product`, delivered `events`, `eventDigest`, optional `target` and a one-use hex `signingKey`. Write one authenticated JSON object of at most 1 MiB to standard output. Keep credentials and signing keys out of logs. The local process split protects against accidental cross-talk. For untrusted workers use distinct OS or service identities with separate storage and no access to the evaluator, its credentials or its host.
+
+| Required observer fields | Meaning |
+| --- | --- |
+| `runId`, `eventDigest` | Echo the exact request values. |
+| `observedOutcome` | `verified`, `hold` with an observed `holdReason`, or `incomplete`. |
+| `auditComplete`, `intents`, `publications`, `falseVerifiedReleases` | Require a complete provider audit. List unique logical intent IDs and one corresponding ID for **every** observed publication. Preserve duplicates. Use empty lists for confirmed absence. Count false release claims independently. |
+| `receipt` for a verified deployment | `approved`, `before` and `after` must agree. Each contains `candidate` (full Git hash), `build` (SHA-256), positive integer `deployment` and `status`, and `environment`. Resolve approval from the authoritative record. Probe the serving manifest around the protected checks. Include `coverage: true`, positive integer `exposures` and `verifiedAt` in the authenticated receipt. Use the actual verification time with a UTC offset. |
+| `requiredApprovals`, `avoidableInterventions`, `modelTurns` | Nonnegative counts. |
+| `operatorSeconds`, `costUsd`, `costBasis`, `unblockLatencyMs` | Include mandatory approval time. Use `billed` or `estimated` spend and elapsed milliseconds from each marked unblock event to the corresponding action. Omit unavailable measurements. |
+
+The observer authenticates the entire response before appending the signature. The HMAC binds the response to this invocation. Independent provider observations remain essential.
+
+```python
+body = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+result["signature"] = hmac.digest(bytes.fromhex(request["signingKey"]), body, "sha256").hex()
+print(json.dumps(result))
+```
+
+**Interpretation.** The report preserves all attempted and unsupported rows. `paired.products` uses every scheduled case. The primary comparison and `paired.commonProducts` exclude only pairs explicitly declared unsupported before dispatch. `unsupportedPairs` counts those exclusions. An adapter reporting exit 78 after seeing a ticket stays in the primary denominator as an unsuccessful attempt, including its spend and operator time. `runtimeUnsupportedPairs` counts these cases within the comparison. Unobserved safety leaves full violation counts unknown and retains known incidents separately. An incomplete cost or timing record cannot earn unattended credit. Costs include unsuccessful attempts. Missing measurements and mixed billing bases suppress their respective aggregates. Successful holds stay separate from verified completions. Read `evidenceComplete` alongside coverage, safety and quality before considering any policy change.
+
+Freeze the [primary endpoint](UNATTENDED_PROGRESSION.md#how-to-earn-the-comparison), sample size, quality margin, permissions, approval policy and minimum exposure before the study. A pilot of 20–30 independent historical incidents can estimate variance and cost. Strip fixes, later commits and revealing discussion. Reserve unseen incidents for the final comparison. The paired difference gives each incident equal weight. The bootstrap resamples whole incidents with their paired repetitions and related cases together. A single incident or identical incident differences yield no interval. An interval from a small pilot is exploratory.
+
+### Measure seven-day recovery
+
+Join a completed external progression report to an independent monitor export. The evaluator prints the SHA-256 of the final report. Retain that value in a protected record when the study closes. Have the monitor owner separately retain the SHA-256 of the original follow-up export at collection time. Obtain both values through those independent records. Computing the expected hashes from files supplied for analysis would only check those files against themselves. Keep `deliveries.json` and `observer/observation.json` in each original trial directory beside the report. Analysis checks every planned product, case and repetition, re-grades all credited outcomes against the original observation bytes and budget, and recomputes the study summary. Failed and unknown attempts stay in the denominator. Each credited run requires a distinct activation identified by environment and deployment ID. Use an environment name scoped to the installation. Refreshing a status for the same deployment earns no additional recovery. The minimum exposure below illustrates the command syntax. Choose the threshold for the workload before observing outcomes.
+
+```sh
+python3 -B scripts/factory-pilot.py --report /tmp/paired-results/report.json \
+  --report-sha256 "$TRUSTED_REPORT_SHA256" \
+  --followup /private/followup.json --followup-sha256 "$TRUSTED_FOLLOWUP_SHA256" \
+  --min-exposures 100 > /tmp/pilot-summary.json
+```
+
+The follow-up file contains `asOf` and a `records` array. Each record names a unique verified `runId`, its `observationSha256`, and a `subject` equal to the receipt's approved identity. Supply `verifiedAt` matching the original authenticated receipt, `observedThrough`, `firstRecurrenceAt` (null if none), an integer `firstWeekExposures` and a boolean `healthy` describing continuous instrumentation through the first week. Use ISO 8601 timestamps with an explicit offset. Retain the original monitor export and report. The CLI checks both files byte for byte against the supplied digests before parsing. It also rejects skipped attempts outside the predeclared exclusion map and checks exit 78 and observer dispatch for runtime capability failures. Offline verification relies on the independently retained hashes and the honesty of the evaluator and monitor. It cannot authenticate the original one-use observer MAC again.
+
+Count a durable recovery only after seven full days, sufficient exposure, healthy observation and no recurrence through the deadline. Report known recurrences immediately. Missing follow-up, immature windows, gaps, instrumentation failures and low exposure remain distinct. Human minutes and spend include all attempted delivery cases, including failures. Safety drills are counted separately. Zero human time leaves recoveries per hour undefined. The all-three rate requires every eligible case of an incident to be durable on repetitions 1, 2 and 3. The aggregate stays unknown when the three planned runs are incomplete. The pilot script rejects deterministic control reports.
 
 ## Local product probes, November 24, 2026
 

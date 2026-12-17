@@ -75,7 +75,8 @@ func codexProtocolFixture(args []string) int {
 			if strings.Contains(req.Params.DeveloperInstructions, "complete UTF-8 replacement") {
 				answer = ""
 			}
-			if strings.Contains(req.Params.DeveloperInstructions, "Independently inspect") {
+			if strings.Contains(req.Params.DeveloperInstructions, "Independently inspect") ||
+				strings.Contains(req.Params.DeveloperInstructions, "Independently test the reasoning") {
 				answer = `{"summary":"Fixture review checked the candidate","findings":[]}`
 			}
 			out = object{"thread": object{"id": tid}, "cwd": req.Params.Cwd, "sandbox": object{"type": "readOnly"}, "model": "fixture", "modelProvider": "openai", "approvalPolicy": "never"}

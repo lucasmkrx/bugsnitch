@@ -193,7 +193,8 @@ func evaluate(v Verdict, now time.Time, recurrence, unknown bool) Verdict {
 func loadReceipt(ctx context.Context, tx *sql.Tx, w, p, id, kind, env, deployment string) (*Receipt, error) {
 	var r Receipt
 	err := tx.QueryRowContext(ctx, `SELECT command_key,kind,candidate,environment,build,evidence,effective_at,positive,coverage,exposures,monitor_seconds,minimum_exposures,coalesce(deployment_key,''),source,coalesce(monitor_id,''),provider_order FROM incident_evidence
-	WHERE workspace_id=$1 AND project_id=$2 AND incident_id=$3 AND kind=$4 AND environment=$5 AND ($6='' OR deployment_key=$6)
+	WHERE workspace_id=$1 AND project_id=$2 AND incident_id=$3 AND kind=$4 AND ($6='' OR deployment_key=$6)
+	AND environment=CASE WHEN $4='fix' THEN '' ELSE $5 END AND ($4<>'fix' OR fix_in_environment(monitor_id,$5))
 	ORDER BY `+receiptOrder+` LIMIT 1`, w, p, id, kind, env, deployment).Scan(&r.CommandID, &r.Kind, &r.Candidate, &r.Environment, &r.Build, &r.Evidence, &r.At, &r.Positive, &r.Coverage, &r.Exposures, &r.WindowSeconds, &r.MinimumExposures, &r.DeploymentID, &r.Source, &r.MonitorID, &r.providerOrder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -220,50 +221,20 @@ func (s Store) Verdict(ctx context.Context, w, p, id, env string) (Verdict, erro
 	return v, tx.Commit()
 }
 
-// VerifiedHandoverDeployments returns the provider receipts for active monitors on
-// this target. The caller shares the project lock with signed webhook writers.
+// VerifiedHandoverDeployments uses the same live predicate as release ordering,
+// Work and Projects. The caller shares the project lock with webhook writers.
 func VerifiedHandoverDeployments(ctx context.Context, tx *sql.Tx, w, p string, pull int64, candidate, env, build string) (map[string]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.incident_id,m.id IN(SELECT id FROM current_monitor_pull_subjects)
-	    AND g.active AND NOT p.paused AND NOT ws.stopped AND NOT EXISTS (
-	        SELECT FROM deployment_holds h JOIN deployment_monitors x ON x.id=h.monitor_id
-	        WHERE (x.workspace_id,x.project_id,x.environment)=(m.workspace_id,m.project_id,m.environment) AND h.cleared_at IS NULL)
-	    FROM deployment_monitors m JOIN github_mappings g USING(workspace_id,project_id,installation_id,repository_id)
-	    JOIN projects p ON (p.workspace_id,p.id)=(m.workspace_id,m.project_id) JOIN workspaces ws ON ws.id=p.workspace_id
-	    WHERE m.workspace_id=$1 AND m.project_id=$2 AND m.pull_number=$3 AND m.candidate=$4 AND m.environment=$5 AND m.active`, w, p, pull, candidate, env)
+	var raw []byte
+	err := tx.QueryRowContext(ctx, "SELECT verified_handover_deployments($1,$2,$3,$4,$5,$6)", w, p, pull, candidate, env, build).Scan(&raw)
 	if err != nil {
 		return nil, err
 	}
-	monitors := map[string]string{}
-	for rows.Next() {
-		var id, incident string
-		var eligible bool
-		if err = rows.Scan(&id, &incident, &eligible); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if !eligible {
-			rows.Close()
-			return nil, ErrConflict
-		}
-		monitors[id] = incident
+	if raw == nil {
+		return nil, ErrConflict
 	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	receipts := map[string]string{}
-	for id, incident := range monitors {
-		v, err := readVerdict(ctx, tx, w, p, incident, env)
-		if err != nil {
-			return nil, err
-		}
-		if v.Status != "Verified in environment" || v.Fix.MonitorID != id || v.Validation.MonitorID != id || v.Deployment.MonitorID != id ||
-			v.Deployment.Candidate != candidate || v.Deployment.Build != build {
-			return nil, ErrConflict
-		}
-		receipts[id] = v.Deployment.CommandID
-	}
-	return receipts, nil
+	var receipts map[string]string
+	err = json.Unmarshal(raw, &receipts)
+	return receipts, err
 }
 
 func readVerdict(ctx context.Context, tx *sql.Tx, w, p, id, env string) (Verdict, error) {
@@ -273,7 +244,7 @@ func readVerdict(ctx context.Context, tx *sql.Tx, w, p, id, env string) (Verdict
 	if err = tx.QueryRowContext(ctx, `SELECT group_key,source FROM incidents WHERE workspace_id=$1 AND project_id=$2 AND id=$3`, w, p, id).Scan(&group, &source); err != nil {
 		return v, err
 	}
-	if v.Fix, err = loadReceipt(ctx, tx, w, p, id, "fix", "", ""); err != nil {
+	if v.Fix, err = loadReceipt(ctx, tx, w, p, id, "fix", env, ""); err != nil {
 		return v, err
 	}
 	if v.Deployment, err = loadReceipt(ctx, tx, w, p, id, "deployment", env, ""); err != nil {
@@ -314,9 +285,7 @@ func readVerdict(ctx context.Context, tx *sql.Tx, w, p, id, env string) (Verdict
 	}
 	if d := v.Deployment; d.MonitorID != "" {
 		var active bool
-		err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT succeeded AND status_id=$2 FROM deployment_activation_states
-               WHERE monitor_id=$1 AND deployment_id=split_part($3::text,'-',3)::bigint ORDER BY effective_at DESC,status_id DESC LIMIT 1),false)`,
-			d.MonitorID, d.providerOrder, d.CommandID).Scan(&active)
+		err = tx.QueryRowContext(ctx, "SELECT activation_current($1,$2,$3)", d.MonitorID, d.CommandID, d.providerOrder).Scan(&active)
 		if err != nil {
 			return v, err
 		}
@@ -334,12 +303,10 @@ func readVerdict(ctx context.Context, tx *sql.Tx, w, p, id, env string) (Verdict
 		}
 		var current bool
 		if r.Kind == "fix" {
-			err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT positive AND NOT disputed AND run_id=$2 FROM deployment_fix_checks
-                  WHERE monitor_id=$1 ORDER BY completed_at DESC,run_id DESC LIMIT 1),false)`, r.MonitorID, r.providerOrder).Scan(&current)
+			err = tx.QueryRowContext(ctx, "SELECT fix_check_current($1,$2)", r.MonitorID, r.providerOrder).Scan(&current)
 		} else {
-			err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT positive AND NOT inconclusive AND NOT disputed AND run_id=$2
-                  FROM deployment_monitor_checks WHERE monitor_id=$1 AND deployment_key=$3 AND build=$4 AND started_at>=$5
-                  ORDER BY completed_at DESC,run_id DESC LIMIT 1),false)`, r.MonitorID, r.providerOrder, r.DeploymentID, r.Build, v.Deployment.At).Scan(&current)
+			err = tx.QueryRowContext(ctx, "SELECT behavior_check_current($1,$2,$3,$4,$5)",
+				r.MonitorID, r.providerOrder, r.DeploymentID, r.Build, v.Deployment.At).Scan(&current)
 		}
 		if err != nil {
 			return v, err

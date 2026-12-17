@@ -10,6 +10,40 @@ import (
 	"github.com/lucasmkrx/bugsnitch/internal/approvalpolicy"
 )
 
+// A probe is an independent reviewer's reasoning about a possible counterexample,
+// separate from the actual test observations in PublicValidation.
+type Disproof struct {
+	Check  string `json:"check"`
+	Probe  string `json:"probe"`
+	Result string `json:"result"`
+}
+
+var disproofSchema = obj(map[string]any{
+	"summary": str, "findings": findingsSchema,
+	"disproof": arr(obj(map[string]any{"check": str, "probe": str,
+		"result": map[string]any{"type": "string", "enum": []string{"supported", "refuted", "uncertain"}}})),
+})
+
+func (p *ValidationRepair) assess(probes []Disproof) ([]Finding, error) {
+	if len(probes) != len(p.Checks) {
+		return nil, errors.New("independent review must attempt disproof of every public check")
+	}
+	var blocked []Finding
+	for i, probe := range probes {
+		if probe.Check != p.Checks[i].ID || strings.TrimSpace(probe.Probe) == "" || len(probe.Probe) > 2048 {
+			return nil, errors.New("missing or mismatched independent review probe")
+		}
+		switch probe.Result {
+		case "supported":
+		case "refuted", "uncertain":
+			blocked = append(blocked, Finding{Severity: "important", Location: p.Checks[i].File, Rationale: probe.Check + " " + probe.Result + ": " + probe.Probe})
+		default:
+			return nil, errors.New("invalid independent probe result")
+		}
+	}
+	return blocked, nil
+}
+
 func reviewLevel(depth string) int {
 	switch depth {
 	case "quick":
@@ -24,6 +58,9 @@ func reviewLevel(depth string) int {
 
 func candidateReviewDepth(ctx context.Context, a *Attempt, base string) (string, error) {
 	depth := a.Project.Config.ReviewDepth
+	if a.Project.Config.ValidationRepair != nil {
+		depth = "deep"
+	}
 	entry, err := git(a.Worktree, "ls-tree", base, "--", approvalpolicy.File)
 	if err != nil {
 		return "", err
@@ -45,7 +82,14 @@ func candidateReviewDepth(ctx context.Context, a *Attempt, base string) (string,
 }
 
 func runReview(ctx context.Context, a *Attempt, instruction, depth, base string, payload map[string]any, validation Artifact) (Artifact, error) {
-	result, err := turn(ctx, a, directive+" "+instruction, payload, reviewSchema)
+	schema := reviewSchema
+	profile := a.Project.Config.ValidationRepair
+	if profile != nil {
+		schema = disproofSchema
+		payload["publicChecks"] = profile.Checks
+		instruction += " Attempt to disprove each criterion. Give one disproof entry per public check in supplied order with its exact ID, a concrete counterexample and reasoning in probe, and result supported only if the code withstands the challenge. Use refuted or uncertain for gaps. Never claim to have run a probe."
+	}
+	result, err := turn(ctx, a, directive+" "+instruction, payload, schema)
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -60,6 +104,14 @@ func runReview(ctx context.Context, a *Attempt, instruction, depth, base string,
 	}
 	out := recordTurn(a, result, report.Summary)
 	out.Findings, out.ReviewDepth, out.ReviewBase, out.ValidationID = report.Findings, depth, base, validation.ID
+	if profile != nil {
+		blocked, err := profile.assess(report.Disproof)
+		if err != nil {
+			return Artifact{}, err
+		}
+		out.Disproof = report.Disproof
+		out.Findings = append(out.Findings, blocked...)
+	}
 	return out, nil
 }
 
@@ -72,11 +124,26 @@ func blockingReview(a Artifact) bool {
 	return false
 }
 
+func (a Attempt) reviewBase() string {
+	if a.Steward != nil {
+		return a.Steward.OriginalBase
+	}
+	return a.BaseSHA
+}
+
 // PassingReview identifies the receipt a trusted publisher can bind to a pull request.
 func (a Attempt) PassingReview(base string) (string, string, error) {
 	var worker, validation, depth, receipt string
+	profile := a.Project.Config.ValidationRepair
+	workers := map[string]bool{}
 	firstPass := map[string]string{}
 	for _, f := range a.Artifacts {
+		if f.ID == "" || f.ID != f.digest() {
+			return "", "", errors.New("retained artifact no longer matches its digest")
+		}
+		if f.Phase == "implement" || f.Phase == "plan" {
+			workers[f.Thread] = true
+		}
 		if f.CandidateSHA != a.CandidateSHA {
 			continue
 		}
@@ -87,13 +154,19 @@ func (a Attempt) PassingReview(base string) (string, string, error) {
 		case "validate":
 			validation, receipt = "", ""
 			clear(firstPass)
-			if f.ExitCode != nil && *f.ExitCode == 0 {
+			if f.ExitCode != nil && *f.ExitCode == 0 && profile.passed(f) {
 				validation = f.ID
 			}
 		case "review":
 			receipt = ""
 			if worker == "" || validation == "" || f.ID == "" || f.Model == "" || f.Thread == "" || f.Thread == worker || f.Turn == "" || blockingReview(f) {
 				continue
+			}
+			if profile != nil {
+				blocked, err := profile.assess(f.Disproof)
+				if err != nil || len(blocked) != 0 || workers[f.Thread] || f.ReviewDepth == "" || !profile.matches(a.Issue) {
+					continue
+				}
 			}
 			depth = f.ReviewDepth
 			if depth == "" {
@@ -113,7 +186,7 @@ func (a Attempt) PassingReview(base string) (string, string, error) {
 			receipt = f.ID
 		}
 	}
-	if receipt == "" {
+	if receipt == "" || profile != nil && depth != "deep" {
 		return "", "", errors.New("independent passing local validation and review receipts are required")
 	}
 	return depth, receipt, nil

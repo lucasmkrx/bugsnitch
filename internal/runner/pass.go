@@ -27,7 +27,12 @@ func workerPlan(ctx context.Context, a *Attempt, files map[string]string, ordina
 		prompt += " Return disposition ready with an empty question only for ordinary work within the approved issue. If scope, acceptance, architecture or a material choice needs the owner's judgment, return needs_owner with the smallest concrete question."
 		schema = passPlanSchema
 	}
-	r, err := turn(ctx, a, prompt, map[string]any{"issue": a.Issue, "files": files, "editDirectories": a.Project.Config.EditDirectories, "pullFeedback": a.Steward}, schema)
+	payload := map[string]any{"issue": a.Issue, "files": files, "editDirectories": a.Project.Config.EditDirectories, "pullFeedback": a.Steward}
+	if p := a.Project.Config.ValidationRepair; p != nil {
+		prompt += " Reference each supplied public check by ID. Consider counterexamples beyond those tests."
+		payload["publicChecks"] = p.Checks
+	}
+	r, err := turn(ctx, a, prompt, payload, schema)
 	if err != nil {
 		return err
 	}

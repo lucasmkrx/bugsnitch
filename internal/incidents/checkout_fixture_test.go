@@ -3,6 +3,7 @@ package incidents
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,10 @@ func NewCheckoutFixture(t *testing.T) *CheckoutFixture {
 	f.origin = testgithub.Serve(t, f.github)
 	return f
 }
+
+// DeliveryDB lets the external acceptance test exercise the integration
+// worker against the same disposable schema as the originating incident.
+func (f *CheckoutFixture) DeliveryDB() *sql.DB { return f.s.DB }
 
 func (f *CheckoutFixture) github(r *http.Request) (*http.Response, error) {
 	const repo = "example/disposable"

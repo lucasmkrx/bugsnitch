@@ -15,20 +15,22 @@ import (
 )
 
 var errValidationUnconfirmed = errors.New("validator termination unconfirmed; inspect the retained worktree and local processes before recovery")
+var errPublicMismatch = errors.New("isolated public check reported a behavioral mismatch")
 
 type validationLaunch struct {
-	Sandbox        string               `json:"sandbox,omitempty"`
-	Version        int                  `json:"version"`
-	Worktree       string               `json:"worktree"`
-	Project        string               `json:"project"`
-	Argv           []string             `json:"argv"`
-	TimeoutSeconds int                  `json:"timeout_seconds"`
-	Home           string               `json:"home"`
-	Repository     string               `json:"repository"`
-	Attempt        *worktreeIdentity    `json:"attempt,omitempty"`
-	CandidateSHA   string               `json:"candidate_sha,omitempty"`
-	Integration    *integrationIdentity `json:"integration,omitempty"`
-	Readiness      bool                 `json:"readiness,omitempty"`
+	ValidatorSHA256 string               `json:"validator_sha256,omitempty"`
+	Sandbox         string               `json:"sandbox,omitempty"`
+	Version         int                  `json:"version"`
+	Worktree        string               `json:"worktree"`
+	Project         string               `json:"project"`
+	Argv            []string             `json:"argv"`
+	TimeoutSeconds  int                  `json:"timeout_seconds"`
+	Home            string               `json:"home"`
+	Repository      string               `json:"repository"`
+	Attempt         *worktreeIdentity    `json:"attempt,omitempty"`
+	CandidateSHA    string               `json:"candidate_sha,omitempty"`
+	Integration     *integrationIdentity `json:"integration,omitempty"`
+	Readiness       bool                 `json:"readiness,omitempty"`
 }
 
 func validate(ctx context.Context, a *Attempt) (*int, error) {
@@ -51,6 +53,12 @@ func validateCombined(ctx context.Context, a *Attempt, check *IntegrationCheck) 
 	}
 	params := validationLaunch{Version: 1, Sandbox: a.Project.Config.ValidationSandbox, Worktree: a.Worktree, Project: attempt.Project,
 		Argv: a.Project.Config.Validate, TimeoutSeconds: secs, Home: attempt.Home, Repository: attempt.Repository}
+	if profile := a.Project.Config.ValidationRepair; profile != nil {
+		if profile.ValidatorSHA256 == "" {
+			return nil, errChangedValidator
+		}
+		params.ValidatorSHA256 = profile.ValidatorSHA256
+	}
 	if check == nil {
 		params.Attempt, params.CandidateSHA = &attempt, a.CandidateSHA
 	} else {
@@ -134,6 +142,13 @@ func runNativeValidation(ctx context.Context, params validationLaunch) (*int, er
 		return nil, errors.New("invalid validation configuration or incompatible supervisor")
 	case 5: // ChangedWorktree
 		return nil, errors.New("validation worktree or revision changed before launch")
+	case 6: // PublicMismatch, never inferred from the exit code alone
+		if params.Sandbox != "isolated" || params.ValidatorSHA256 == "" || code < 40 || code > 71 {
+			return nil, errValidationUnconfirmed
+		}
+		return &code, errPublicMismatch
+	case 7: // ChangedValidator
+		return nil, errChangedValidator
 	default:
 		return nil, errValidationUnconfirmed
 	}

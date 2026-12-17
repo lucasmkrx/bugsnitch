@@ -271,6 +271,18 @@ func (a permit) record(ctx context.Context, tx *sql.Tx, state, reason, group str
 	return tx.Commit()
 }
 
+// A prior release stage can change while we read GitHub. Recheck directly
+// before each external write, including consumption of an existing permit.
+func (a permit) holdForRelease(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var held bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM release_queue_holds
+		WHERE workspace_id=$1 AND project_id=$2 AND pull_number=$3)`, a.w, a.p, a.n).Scan(&held)
+	if err != nil || !held {
+		return false, err
+	}
+	return true, a.record(ctx, tx, "held", "Release order requires current deployment evidence", a.group)
+}
+
 func (s Store) advanceQueue(ctx context.Context, w, p string, n int64, o Pull) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -375,6 +387,9 @@ func (s Store) advanceQueue(ctx context.Context, w, p string, n int64, o Pull) e
 		if !a.subjectValid(fresh) || fresh.Queue.EntryState == "" {
 			return a.record(ctx, tx, "held", "The queued pull request changed before its group check", a.group)
 		}
+		if held, err := a.holdForRelease(ctx, tx); err != nil || held {
+			return err
+		}
 		if err = repo.QueueCheck(ctx, g[0], identity(g[0]), subject.Label); err != nil {
 			return err
 		}
@@ -420,11 +435,17 @@ func (s Store) submitQueue(ctx context.Context, a permit, key string) error {
 	if !subject.Guarded || subject.Head != a.head || subject.Base != a.base {
 		return a.record(ctx, tx, "held", "GitHub protections or branch changed", "")
 	}
+	if held, err := a.holdForRelease(ctx, tx); err != nil || held {
+		return err
+	}
 	if err = repo.QueueCheck(ctx, a.head, key, subject.Label); err != nil {
 		return err
 	}
 	if !subject.CanEnqueue {
 		return a.record(ctx, tx, "awaiting_queue", "Head check passed. Add this pull request to the configured GitHub queue.", "")
+	}
+	if held, err := a.holdForRelease(ctx, tx); err != nil || held {
+		return err
 	}
 	if err = repo.Enqueue(ctx, a.n, a.head, a.base, a.target); err != nil {
 		return err

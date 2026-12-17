@@ -19,6 +19,7 @@ type boardFixture struct {
 	t         *testing.T
 	calls     []string
 	nextError error
+	onWrite   func()
 }
 
 func (f *boardFixture) SetProjectStatus(_ context.Context, install, repo int64, name string, issue, githubID int64, board, item, option string) error {
@@ -27,6 +28,10 @@ func (f *boardFixture) SetProjectStatus(_ context.Context, install, repo int64, 
 		f.t.Fatalf("unexpected board status subject: %d %d %s %d %d %s %s", install, repo, name, issue, githubID, board, item)
 	}
 	f.calls = append(f.calls, option)
+	if f.onWrite != nil {
+		f.onWrite()
+		f.onWrite = nil
+	}
 	err := f.nextError
 	f.nextError = nil
 	return err
@@ -124,6 +129,15 @@ func TestBoardStatusFollowsPickupAndVerifiedHandover(t *testing.T) {
 	handover(21, 2, "merge", "other", "wrong-target")
 	sync(false)
 	handover(21, 2, "merge", "main", "verified")
+	// The evidence can change after selecting the option, before GitHub
+	// acknowledges it. The next pass must correct the actual remote state.
+	fake.onWrite = func() {
+		exec(`UPDATE pull_observations SET snapshot=snapshot||'{"target":"other"}'::jsonb WHERE number=21`)
+	}
+	sync(true)
+	sync(true)
+	sync(false)
+	exec(`UPDATE pull_observations SET snapshot=snapshot||'{"target":"main"}'::jsonb WHERE number=21`)
 	sync(true)
 	handover(21, 2, "merge", "main", "second-build")
 	sync(false)
@@ -132,7 +146,7 @@ func TestBoardStatusFollowsPickupAndVerifiedHandover(t *testing.T) {
 	if err = db.QueryRow("SELECT applied,failures FROM github_project_status").Scan(&applied, &failures); err != nil || applied != "done" || failures != 0 {
 		t.Fatal(applied, failures, err)
 	}
-	if !slices.Equal(fake.calls, []string{"Working", "Working", "Delivered"}) {
+	if !slices.Equal(fake.calls, []string{"Working", "Working", "Delivered", "Working", "Delivered"}) {
 		t.Fatal(fake.calls)
 	}
 }

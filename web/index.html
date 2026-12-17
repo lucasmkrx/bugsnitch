@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f7f4ee" />
+    <meta name="theme-color" content="#ffffff" />
     <meta
       name="description"
       content="Automate GitHub issue delivery with AI coding agents on your own machines. Review fixes, approve pull requests, and verify the deployed build with Bugsnitch."
@@ -79,67 +79,152 @@
           <img src="/brand/bugsnitch-logo.svg" alt="" width="48" height="42" />
           Bugsnitch
         </a>
-        <nav aria-label="Main navigation">
+        <button
+          type="button"
+          class="menu-toggle"
+          aria-label="Main menu"
+          aria-controls="navigation"
+          aria-expanded="false"
+          hidden
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 8h18M3 16h18" />
+          </svg>
+        </button>
+        <nav id="navigation" aria-label="Main navigation">
           <a href="#showcase">Factory run</a>
           <a href="#workflow">Workflow</a>
+          <details class="guides-menu">
+            <summary>
+              Guides
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div>
+              <a href="/github-issue-automation/">GitHub issue automation</a>
+              <a href="/deployment-verification/">Deployment verification</a>
+              <a href="https://github.com/lucasmkrx/bugsnitch#documentation"
+                >Documentation <span aria-hidden="true">↗</span></a
+              >
+            </div>
+          </details>
           <a href="#quickstart">Get started</a>
         </nav>
-        <a class="button outline nav-action" href="/app/"
-          >Workspace <span aria-hidden="true">→</span></a
-        >
+        <a class="button nav-action" href="/app/">
+          Workspace
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </a>
       </div>
     </header>
 
     <main id="content">
       <section class="hero frame" aria-labelledby="hero-title">
         <div class="hero-copy">
+          <p class="eyebrow">Autonomous software factory</p>
           <h1 id="hero-title">
             From issue to <span><em>verified</em> release.</span>
           </h1>
           <p class="hero-description">
-            <strong>Bugsnitch is an autonomous software factory.</strong>
-            Give it a GitHub issue and an approved plan. It runs coding agents
-            on your machines, brings the fix back for review, and tracks it
-            through to a verified deployment.
+            Bugsnitch runs AI coding agents on your machines to fix GitHub
+            issues. Your team approves the changes, then Bugsnitch verifies the
+            fix in production.
           </p>
           <div class="hero-actions">
-            <a class="button primary" href="#showcase"
-              >See a factory run <span aria-hidden="true">↓</span></a
+            <a class="button primary" href="#showcase">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M6.5 4.5a1 1 0 0 1 1.5-.87l13 7.5a1 1 0 0 1 0 1.74L8 20.37a1 1 0 0 1-1.5-.87Z"
+                />
+              </svg>
+              See a factory run
+            </a>
+            <a
+              class="button outline"
+              href="https://github.com/lucasmkrx/bugsnitch"
             >
+              <svg
+                width="21"
+                height="21"
+                fill="currentColor"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38l-.01-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.22.83 1.22.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.61 7.61 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49l-.01 2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"
+                />
+              </svg>
+              View on GitHub
+            </a>
           </div>
         </div>
-        <img
-          class="hero-illustration"
-          src="/brand/factory-workflow.jpg"
-          srcset="
-            /brand/factory-workflow-720.jpg  720w,
-            /brand/factory-workflow.jpg     1320w
-          "
-          sizes="(max-width: 700px) calc(100vw - 40px), (max-width: 1440px) 44vw, 620px"
-          width="1320"
-          height="990"
-          alt=""
-          fetchpriority="high"
-        />
+        <div class="hero-machine">
+          <img
+            class="hero-illustration"
+            src="/brand/factory-line.jpg"
+            srcset="
+              /brand/factory-line-720.jpg  720w,
+              /brand/factory-line.jpg     1448w
+            "
+            sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1440px) 44vw, 630px"
+            width="1448"
+            height="1086"
+            alt=""
+            fetchpriority="high"
+          />
+        </div>
         <ol
           class="release-path"
           aria-label="Example run from issue to release"
           role="list"
         >
           <li>
-            <span class="path-mark" aria-hidden="true">#</span>
+            <span class="path-mark" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="3"
+                  fill="var(--accent)"
+                  stroke="none"
+                />
+              </svg>
+            </span>
             <div><strong>GitHub issue</strong><span>Plan approved</span></div>
           </li>
           <li>
-            <span class="path-mark" aria-hidden="true">↳</span>
+            <span class="path-mark" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <rect x="2" y="3.5" width="20" height="17" rx="3" />
+                <path d="m6.5 9 3 3-3 3M13 15h4" />
+              </svg>
+            </span>
             <div><strong>Local runner</strong><span>Fix tested</span></div>
           </li>
           <li>
-            <span class="path-mark" aria-hidden="true">✓</span>
+            <span class="path-mark" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <circle cx="5.5" cy="5.5" r="2.5" />
+                <circle cx="5.5" cy="18.5" r="2.5" />
+                <circle cx="18.5" cy="18.5" r="2.5" />
+                <path d="M5.5 8v8m13 0V9.5a4 4 0 0 0-4-4H11m3-3-3 3 3 3" />
+              </svg>
+            </span>
             <div><strong>Team approval</strong><span>Ready to ship</span></div>
           </li>
           <li>
-            <span class="path-mark" aria-hidden="true">✓</span>
+            <span class="path-mark" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <path
+                  d="M12 2c3.2 2 5.9 2.8 8.5 3.2V12c0 4.6-3.7 8.1-8.5 10-4.8-1.9-8.5-5.4-8.5-10V5.2C6.1 4.8 8.8 4 12 2Z"
+                />
+                <path d="m8.4 11.7 2.4 2.5 4.9-5" />
+              </svg>
+            </span>
             <div>
               <strong>Verified build</strong><span>Live check passed</span>
             </div>
@@ -153,6 +238,16 @@
             <div class="frame walkthrough-content">
               <header class="showcase-heading">
                 <h2 id="showcase-title">Inside a factory run</h2>
+                <button
+                  type="button"
+                  class="autoplay"
+                  role="switch"
+                  aria-checked="true"
+                  aria-controls="factory-run-scenes"
+                  hidden
+                >
+                  Autoplay
+                </button>
               </header>
               <a class="run-skip" href="#workflow">Skip the factory run</a>
               <div class="run-record">
@@ -190,9 +285,9 @@
                     </div>
                     <div class="run-illustration">
                       <img
-                        src="/src/home/illustrations/plan.jpg"
-                        width="724"
-                        height="543"
+                        src="/src/home/illustrations/invite.jpg"
+                        width="800"
+                        height="600"
                         alt=""
                         loading="lazy"
                       />
@@ -223,9 +318,9 @@
                     </div>
                     <div class="run-illustration">
                       <img
-                        src="/src/home/illustrations/build.jpg"
-                        width="724"
-                        height="543"
+                        src="/src/home/illustrations/terminal.jpg"
+                        width="800"
+                        height="600"
                         alt=""
                         loading="lazy"
                       />
@@ -259,9 +354,9 @@
                     </div>
                     <div class="run-illustration">
                       <img
-                        src="/src/home/illustrations/approve.jpg"
-                        width="724"
-                        height="543"
+                        src="/src/home/illustrations/review.jpg"
+                        width="800"
+                        height="600"
                         alt=""
                         loading="lazy"
                       />
@@ -297,9 +392,9 @@
                     </div>
                     <div class="run-illustration">
                       <img
-                        src="/src/home/illustrations/verify.jpg"
-                        width="724"
-                        height="543"
+                        src="/src/home/illustrations/verified.jpg"
+                        width="800"
+                        height="600"
                         alt=""
                         loading="lazy"
                       />
@@ -350,11 +445,16 @@
         <h2 id="workflow-title">How the factory runs</h2>
         <div class="factory-grid">
           <article>
-            <h3>Work runs on your machines</h3>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3.5 16V5A1.5 1.5 0 0 1 5 3.5h14A1.5 1.5 0 0 1 20.5 5v11M1 17h22l-1 2.5a2 2 0 0 1-2 1H4a2 2 0 0 1-2-1Z"
+              />
+              <path stroke="var(--accent)" d="m8 8 2 2-2 2m5 0h3" />
+            </svg>
+            <h3>Run agents locally</h3>
             <p>
-              Set the scope, time, and model budget. The runner takes eligible
-              issues, runs independent work in parallel, and resumes when
-              blockers clear.
+              Set the scope, time limit, and model budget. Your runner can work
+              on independent issues in parallel and resume when blockers clear.
             </p>
             <a
               class="inline-link"
@@ -363,11 +463,16 @@
             >
           </article>
           <article>
-            <h3>Your team approves what ships</h3>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="7" r="4" />
+              <path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2" />
+              <path stroke="var(--accent)" d="m16 9 2 2 4-4" />
+            </svg>
+            <h3>Approve what ships</h3>
             <p>
-              Approve the plan before work starts. A separate reviewer checks
-              the fix. If the pull request changes after sign-off, your team
-              approves the new revision.
+              Your team approves the plan and a separate reviewer checks the
+              fix. If the pull request changes after sign-off, the new revision
+              needs fresh approval.
             </p>
             <a
               class="inline-link"
@@ -376,10 +481,15 @@
             >
           </article>
           <article>
-            <h3>Verification follows the build</h3>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="3.5" width="20" height="17" rx="3" />
+              <path d="M2 8h20" />
+              <path stroke="var(--accent)" d="m8 14 2.5 2.5 5-5" />
+            </svg>
+            <h3>Verify each deployment</h3>
             <p>
-              Bugsnitch ties each check to the build your users get. A new
-              deployment needs a fresh check, and a failure can reopen the
+              Bugsnitch checks the build your users get. Each deployment needs a
+              new check. If the fix stops working, Bugsnitch can reopen the
               incident.
             </p>
             <a

@@ -133,6 +133,54 @@ Set `requirePlanReview` to `true` in the private worker configuration to pause a
 
 Set `autoCorrect` to `true` to allow at most two automatic corrections after independent review in a foreground batch or an exact-version continuation of a batch attempt. Each correction runs the registered validator and an independent review again. Owner questions, sensitive edits, pauses and execution failures stop the automatic sequence. The option defaults to false for existing and new registrations.
 
+### Authorize one repair of a public check
+
+For one approved issue, an operator can register a trusted executable that identifies behavioral mismatches without returning validator text. This optional profile replaces automatic review corrections with a single opportunity to repair a reproducible public failure. It requires explicit, non-sensitive files, an isolated validator and an unattended grant with `--allow-corrections`. Foreground runs, portal-initiated work, combined checks and PR stewardship cannot start this repair.
+
+For example, the following registration targets only issue 17. Place the executable outside the checkout. Add the Claude stage settings described below before using `local-unattended`.
+
+```json
+{
+  "files": ["src/format.ts"],
+  "validate": ["/opt/validators/account-display"],
+  "validationSandbox": "isolated",
+  "autoCorrect": true,
+  "validationRepair": {
+    "issue": 17,
+    "checks": [
+      {"id": "display.leading-zeros", "criterion": "The display preserves leading zeros", "file": "src/format.ts", "line": 12},
+      {"id": "display.regression", "criterion": "The formatting regression test passes", "file": "src/format.ts", "line": 20}
+    ]
+  }
+}
+```
+
+Use one unique public ID for each approved acceptance criterion. The text and order must match the issue exactly. The file and line are operator-supplied hints. The adapter must be a reviewed, self-contained executable of up to 16 MiB with no arguments. `project-add` records its SHA-256 digest as part of the project authorization. To require a particular digest at registration, supply `validationRepair.validatorSha256` as lowercase hexadecimal. Every launch measures the exact bytes copied into a separate private directory. The sandbox sees that copy, a read-only worktree and fresh scratch storage. Re-register any changed adapter and authorize the new scope.
+
+| Adapter exit | Required meaning |
+| --- | --- |
+| 0 | The complete public suite ran and all registered criteria passed. |
+| 40 through 71 | The adapter observed a public mismatch. Use 40 for the first check, 41 for the second and so on. An unregistered index stops the attempt. |
+| Other nonzero status | Hold for inspection. Use this for missing tools, malformed responses, setup failures and any uncertainty. |
+
+The adapter owns these decisions. Validate the candidate's behavior independently and map child-process errors to a non-reserved status. Never forward an untrusted subprocess exit as the adapter result. Keep private acceptance cases and their expected values in a separate evaluator. The runner discards stdout and stderr. It trusts the registered adapter to implement the checks correctly.
+
+Use the same `--allow-corrections` option on the preview and authorization commands. A successful one-repair path needs five model turns for planning, the first implementation, the repair and two reviews. Existing time limits and total turn budgets still apply. The runner checks the candidate revision and worktree before both isolated reproductions. It stores both receipts and reserves the single correction before starting that turn. Only matching public failures can trigger it. The model receives the approved check mapping and a versioned diagnostic with check ID, location, mismatch category, candidate revision, validator and registry digests, and a stable failure fingerprint. A changed or repeated failure after correction, a flaky result, changed authority, incomplete supervisor receipt, timeout or exhausted budget stops automatic progression.
+
+After validation succeeds, two distinct review threads each challenge every criterion against the diff. The second reviewer sees the original evidence without the first verdict. Missing, uncertain or refuted results block completion. These probes record reviewer reasoning. Only the adapter executes the public checks. `local-show` includes the decision, validation artifacts and per-criterion challenges. Publication and deployment retain separate approvals.
+
+To exercise the deterministic rehearsal with an installed native journal helper and platform sandbox, run the following command. It creates actual Git candidates and isolated validator processes with fixture issue, authority and model responses. Setting `BUGSNITCH_REPAIR_RECEIPT` to the absolute path of a new file also writes a compact JSON summary of the successful rehearsal.
+
+```sh
+BUGSNITCH_TEST_ISOLATED_VALIDATOR=1 go test -count=1 -v ./internal/runner -run '^TestValidationRepair'
+```
+
+### Check retained sign-off evidence
+
+Before reporting prepared evidence, the device reopens the latest local attempt and the most recent combined check for the inspected head and base. A later failure or unfinished check supersedes an earlier success. The review digest binds the approved issue and scope, inspected pull, project configuration, candidate validation, repair decision and retained artifacts including the actual review outputs. The combined digest also covers that review and the combined validation result. Cleanup preserves the evidence. A missing, conflicting or changed receipt requires inspection. Older combined results without a content digest need a fresh check.
+
+These SHA-256 references provide consistency checks against retained local records. They rely on the owning device and its journal. A separate reviewer still approves the inspected PR.
+
 ### Route a stage to Claude
 
 The default model backend is local Codex. To use the Claude Messages API for a stage, set `provider` to `claude` and supply an explicit Anthropic model ID in that stage's settings. For example, set `stages.review` to `{"provider":"claude","model":"YOUR_CLAUDE_MODEL_ID"}`. Choose a model that supports structured outputs and the optional effort setting you use. Set `BUGSNITCH_ANTHROPIC_API_KEY` in the environment of the foreground runner. That stage sends selected task context directly to Anthropic and can incur API charges. Usage counts, when returned, appear in the local artifact. A local worktree, validation command and edit scope apply to both providers. [Claude Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)

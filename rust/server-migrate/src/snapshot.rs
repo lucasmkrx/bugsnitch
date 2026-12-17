@@ -19,7 +19,14 @@ static STATE: LazyLock<String> = LazyLock::new(|| {
         r#"json_build_object('hostedInference',false,'reason','Hosted inference requires confirmation of this deployment’s eligibility for Sign in with ChatGPT. Local account-backed runs can be started on the computer.') AS "capabilities""#.into(),
         r#"CASE WHEN viewer.id IS NULL THEN json_build_object('monthlyTurns',owner_scope.monthly_turn_limit,'usedTurns',coalesce((SELECT turns FROM monthly_model_usage WHERE workspace_id=owner_scope.id AND month=date_trunc('month',now() AT TIME ZONE 'UTC')::date),0)) ELSE 'null'::json END AS "budget""#.into(),
         r#"CASE WHEN viewer.id IS NULL THEN (SELECT coalesce(json_agg(q),'[]') FROM (SELECT r.id,r.name,r.environment,r.cancelled_at AS "cancelledAt",
-          (SELECT json_agg(json_build_object('projectId',s.project_id,'number',s.pull_number,'status',s.status,'head',s.head,'target',s.target) ORDER BY s.position)
+          (SELECT json_agg(json_build_object('projectId',s.project_id,'number',s.pull_number,'status',s.status,'head',s.head,'target',s.target,
+            'monitored',EXISTS(SELECT FROM release_stage_monitors m WHERE
+              (m.workspace_id,m.release_id,m.position)=(s.workspace_id,s.release_id,s.position)),
+            'retiredMonitor',EXISTS(SELECT FROM release_stage_monitors b JOIN deployment_monitors m ON m.id=b.monitor_id
+              WHERE (b.workspace_id,b.release_id,b.position)=(s.workspace_id,s.release_id,s.position) AND NOT m.active),
+            'hasHandover',EXISTS(SELECT FROM pull_handovers h WHERE
+              (h.workspace_id,h.project_id,h.pull_number,h.environment)=(s.workspace_id,s.project_id,s.pull_number,s.environment))
+          ) ORDER BY s.position)
            FROM release_stage_status s WHERE s.workspace_id=r.workspace_id AND s.release_id=r.id) AS stages
           FROM release_plans r WHERE r.workspace_id=owner_scope.id ORDER BY r.created_at DESC,r.id LIMIT 60) q) ELSE '[]'::json END AS releases"#.into(),
         r#"to_json(now()) AS "updatedAt""#.into(),

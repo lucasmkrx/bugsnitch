@@ -53,6 +53,9 @@ func supervisorProject(workspace, repo, mappedPath string, portal bool) (string,
 	if err = checkOrigin(p.Path, p.Repository); err != nil {
 		return "", err
 	}
+	if err = p.Config.checkAdapter(); err != nil {
+		return "", err
+	}
 	for _, phase := range []string{"plan", "implement", "review"} {
 		provider := p.Config.forStage(phase).Provider
 		if portal && provider == "claude" && strings.TrimSpace(os.Getenv("BUGSNITCH_ANTHROPIC_API_KEY")) == "" {

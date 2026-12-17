@@ -9,7 +9,7 @@ pub fn command(program: &Path, tree: &Path, scratch: &Path) -> io::Result<Comman
 (version 1)
 (deny default)
 (import "system.sb")
-(allow file-read-metadata (path-ancestors (param "TREE")) (path-ancestors (param "SCRATCH")))
+(allow file-read-metadata (path-ancestors (param "TREE")) (path-ancestors (param "SCRATCH")) (path-ancestors (param "PROGRAM")))
 (allow file-read* (literal "/private/var/select/sh"))
 (allow process-exec process-fork sysctl-read)
 (allow signal (target self))

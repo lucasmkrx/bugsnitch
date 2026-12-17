@@ -30,6 +30,8 @@ The board moves to **In Progress** when the worker picks up the request and to *
 
 ### Public homepage deployment
 
+For a portal release, see the [progressive delivery runbook](FACTORY_OPERATIONS.md#progressive-portal-delivery). It covers independent observation, shadow decisions, bounded canary exposure and recovery of the prior revision.
+
 The [Deploy homepage workflow](../.github/workflows/deploy-homepage.yml) runs on pushes to `main`. It builds and smoke-tests the public Nginx image and checks the target before uploading. When the authenticated portal serves the domain, the workflow ends after that check. For the standalone homepage, it publishes the image to `bugsnitch-web` in Artifact Registry and deploys it by digest to the existing `bugsnitch` Cloud Run service in `us-central1`. Deployments run one at a time. The workflow waits for all traffic to reach the new ready revision and verifies the homepage, crawl files, and read-only demo over HTTPS.
 
 Google Workload Identity Federation authenticates the matching workflow on `main` as `bugsnitch-web-deployer` using short-lived credentials. The public container runs as `bugsnitch-web-runtime` with no project roles. The PostgreSQL-backed service and its access configuration have their own deployment process.

@@ -99,24 +99,40 @@ func (site checkoutSite) deploy(t *testing.T, repo, sha, release string) string 
 		fmt.Fprintf(sum, "%s %x\n", name, sha256.Sum256(asset))
 	}
 	build := fmt.Sprintf("%x", sum.Sum(nil))
-	if release == "" {
-		write(t, filepath.Join(site.dir, "build.json"), []byte(fmt.Sprintf(`{"build":%q}`, build)))
-	}
 	return build
 }
 
-func browser(t *testing.T, origin, behavior, release string) map[string]any {
+type browserCheck struct {
+	Candidate    string `json:"candidate"`
+	Build        string `json:"build"`
+	Deployment   int    `json:"deployment"`
+	IntegerCases int    `json:"integerCases"`
+	InvalidCases int    `json:"invalidCases"`
+	ResultDigest string `json:"resultDigest"`
+}
+
+func (site checkoutSite) check(t *testing.T, candidate, build string, deployment int) browserCheck {
 	t.Helper()
-	out := runIn(t, "../../web", "node", "tests/checkout-probe.mjs", origin, behavior, release)
+	manifest, err := json.Marshal(map[string]any{"build": build, "candidate": candidate, "deployment": deployment})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(site.dir, "build.json"), manifest)
+	out := runIn(t, "../../web", "node", "tests/checkout-probe.mjs", site.origin, "fixed", build, candidate, fmt.Sprint(deployment))
+	var observed browserCheck
+	if err := json.Unmarshal(out, &observed); err != nil || observed.Candidate != candidate || observed.Build != build || observed.Deployment != deployment ||
+		observed.IntegerCases != 100001 || observed.InvalidCases != 7 || len(observed.ResultDigest) != 64 {
+		t.Fatalf("missing independent observation: %v %s", err, out)
+	}
+	return observed
+}
+
+func reproduce(t *testing.T, origin, release string) map[string]any {
+	t.Helper()
+	out := runIn(t, "../../web", "node", "tests/checkout-probe.mjs", origin, "broken", release)
 	var events []map[string]any
 	if err := json.Unmarshal(out, &events); err != nil {
 		t.Fatalf("invalid browser evidence: %s", out)
-	}
-	if behavior == "fixed" {
-		if len(events) != 0 {
-			t.Fatal("fixed build reported a failure")
-		}
-		return nil
 	}
 	if len(events) != 1 {
 		t.Fatal("missing application error envelope")
@@ -149,6 +165,7 @@ func checkoutIncidentRepair(t *testing.T) {
 		t.Fatal("provide a disposable BUGSNITCH_TEST_DATABASE_URL")
 	}
 	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("BUGSNITCH_GITHUB_AUTH", "")
 	t.Setenv("BUGSNITCH_GITHUB_READ_TOKEN", "")
 	t.Setenv("BUGSNITCH_HOME", t.TempDir())
 	repo, err := filepath.EvalSymlinks(t.TempDir())
@@ -182,9 +199,9 @@ func checkoutIncidentRepair(t *testing.T) {
 	const oldBuild = "checkout-v1"
 	oldSite := newCheckoutSite(t)
 	oldSite.deploy(t, repo, base, oldBuild)
-	first := browser(t, oldSite.origin, "broken", oldBuild)
+	first := reproduce(t, oldSite.origin, oldBuild)
 	fixture.Deliver(first, true, 1)
-	fixture.Deliver(browser(t, oldSite.origin, "broken", oldBuild), false, 2)
+	fixture.Deliver(reproduce(t, oldSite.origin, oldBuild), false, 2)
 	issue := runner.Issue(fixture.Promote())
 	// The advertised offer and reproducer supply this owner-selected scope.
 	issue.Criteria = []string{"Orders of exactly 5000 cents ship free. Preserve the $5 fee at 4999 cents and free shipping at 5001 cents.", "Keep the shippingCents API and current invalid-input behavior. The unchanged node verify.mjs must pass."}
@@ -206,8 +223,12 @@ func checkoutIncidentRepair(t *testing.T) {
 		}
 		browserCommand = append(browserCommand, bin)
 	}
+	depth := "standard"
+	if os.Getenv("BUGSNITCH_TEST_CHECKOUT") == "1" {
+		depth = "deep"
+	}
 	if err = runner.AddProject("personal", issue.Repository, repo, runner.Config{
-		Files: []string{"shipping.mjs"}, Validate: []string{node, "verify.mjs"},
+		Files: []string{"shipping.mjs"}, Validate: []string{node, "verify.mjs"}, ReviewDepth: depth,
 		BrowserQA: map[int]runner.BrowserQACheck{issue.Number: {Assertion: "An order of $50 ships free.", Command: browserCommand}},
 	}); err != nil {
 		t.Fatal(err)
@@ -255,20 +276,28 @@ func checkoutIncidentRepair(t *testing.T) {
 		t.Fatalf("unexpected QA comparison: before=%s, after=%s, err=%v", qa.Before.Observed, qa.After.Observed, err)
 	}
 	t.Logf("Browser QA on the committed exports: %s → %s", qa.Before.Observed, qa.After.Observed)
+	if got, _, err := a.PassingReview(base); err != nil || got != depth {
+		t.Fatalf("missing independent review: %q %v", got, err)
+	}
+	var pull int64
+	if os.Getenv("BUGSNITCH_TEST_CHECKOUT") == "1" {
+		pull = exerciseDraftRecovery(t, fixture.DeliveryDB(), a)
+	}
 	fixture.Observe(incidents.Receipt{Kind: "fix", Candidate: a.CandidateSHA, Evidence: "Runner validation and independent review turn, attempt " + a.ID}, "Awaiting deployment")
 	monitor := fixture.Monitor(a.CandidateSHA)
 	site := newCheckoutSite(t)
 	build := site.deploy(t, a.Worktree, a.CandidateSHA, "")
+	var checks []browserCheck
 	for deployment := 1; deployment <= 2; deployment++ {
 		if deployment == 2 && site.deploy(t, a.Worktree, a.CandidateSHA, "") != build {
 			t.Fatal("redeployed candidate has a different asset manifest")
 		}
 		fixture.Deployed(monitor, deployment, build)
 		started := time.Now().UTC()
-		browser(t, site.origin, "fixed", build)
+		checks = append(checks, site.check(t, a.CandidateSHA, build, deployment))
 		fixture.Verified(monitor, deployment, build, started)
 	}
-	oldReport := browser(t, oldSite.origin, "broken", oldBuild)
+	oldReport := reproduce(t, oldSite.origin, oldBuild)
 	fixture.Deliver(oldReport, false, 3)
 	fixture.Observe(incidents.Receipt{}, "Verified in environment")
 	// Inject a contradictory report against the fixed build to exercise
@@ -278,5 +307,27 @@ func checkoutIncidentRepair(t *testing.T) {
 	fixture.Deliver(oldReport, false, 4)
 	fixture.Observe(incidents.Receipt{}, "Needs triage")
 	fixture.CheckGate(monitor, 2, build, "current-build recurrence", false)
+	if receipt := os.Getenv("BUGSNITCH_CHECKOUT_RECEIPT"); receipt != "" && pull != 0 {
+		checksum := func(src string) string { return fmt.Sprintf("%x", sha256.Sum256(read(t, src))) }
+		report := map[string]any{"schema": 1, "kind": "scripted-checkout", "attempt": a.ID, "base": base, "candidate": a.CandidateSHA,
+			"issue": issue.Number, "validator": checksum(filepath.Join(repo, "verify.mjs")), "reviewDepth": depth,
+			"implementationThread": implement, "reviewThread": review, "evidence": a.Evidence,
+			"draft": pull, "creates": 1, "recoveredAfterWorkerDeath": true, "monitor": monitor.ID, "checks": checks,
+			"oracle": checksum("../../web/tests/checkout-oracle.mjs"), "staleEvent": "verified", "activeRecurrence": "hold"}
+		b, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := os.OpenFile(receipt, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = file.Write(b); err != nil {
+			t.Fatal(err)
+		}
+		if err = file.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Logf("Signed deployment evidence and browser-validated bundle %s, followed by fixture current-build recurrence", build)
 }

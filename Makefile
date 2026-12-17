@@ -1,7 +1,8 @@
-.PHONY: dev build test checkout-acceptance server runner helpers journal migrator provider macos macos-amd64 macos-arm64 plugin
+.PHONY: dev build test checkout-acceptance checkout-deps factory-acceptance factory-tests server runner helpers journal migrator provider macos macos-amd64 macos-arm64 plugin
 
 CARGO_TARGET_DIR ?= target
 GO_TEST_FLAGS ?=
+FACTORY_OUTPUT ?= $(CURDIR)/.local/factory-runs/$(shell date -u +%Y%m%dT%H%M%SZ)
 TEST_HELPERS = BUGSNITCH_TEST_SERVER="$(CURDIR)/bin/bugsnitch-server" BUGSNITCH_JOURNAL_HELPER="$(CURDIR)/bin/bugsnitch-runner-journal" BUGSNITCH_MIGRATOR="$(CURDIR)/bin/bugsnitch-server-migrate" BUGSNITCH_PROVIDER="$(CURDIR)/bin/bugsnitch-provider"
 
 dev:
@@ -40,13 +41,35 @@ test: journal server
 	cargo test --locked --workspace --target-dir "$(CARGO_TARGET_DIR)"
 	$(TEST_HELPERS) go test $(GO_TEST_FLAGS) ./...
 
-checkout-acceptance:
+checkout-deps:
 	sh scripts/checkout-acceptance check-browser
 	$(MAKE) journal server
 	npm --prefix web ci
 	npm --prefix examples/checkout ci
 	npm --prefix examples/checkout run build:sdk
+
+checkout-acceptance: checkout-deps
 	$(TEST_HELPERS) sh scripts/checkout-acceptance
+
+ifndef BUGSNITCH_INCIDENT_BINARY
+factory-tests: runner
+endif
+factory-tests:
+	python3 -B scripts/test_factory_progression.py
+	python3 -B scripts/test_progression_transitions.py
+	python3 -B scripts/test_factory_pilot.py
+	python3 -B scripts/test_factory_stage.py
+	python3 -B scripts/test_factory_study.py
+	python3 -B scripts/test_historical_pilot.py
+	python3 -B scripts/test_pilot_corpus.py
+	python3 -B scripts/test_incident_batch.py
+	python3 -B scripts/test_production_health.py
+	python3 -B scripts/test_incident_driver.py
+	python3 -B deploy/test_portal_rollout.py
+	node --test web/tests/checkout-oracle.test.mjs
+
+factory-acceptance: checkout-deps
+	$(TEST_HELPERS) sh scripts/checkout-acceptance factory "$(FACTORY_OUTPUT)"
 
 macos: macos-arm64 macos-amd64
 

@@ -583,7 +583,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
     });
     t.after(() => dev.close());
     await dev.listen();
-    for (const width of [1440, 360]) {
+    for (const width of [1440, 768, 360, 320]) {
       const page = await browser.newPage({
         viewport: { width, height: 900 },
         deviceScaleFactor: width === 1440 ? 2 : 1,
@@ -597,25 +597,37 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         await image.decode();
         return new URL(image.currentSrc).pathname;
       });
-      assert.equal(
-        source,
-        width === 1440
-          ? "/brand/factory-line.jpg"
-          : "/brand/factory-line-720.jpg",
-      );
+      assert.equal(source, "/src/home/illustrations/architecture.svg");
+      await page.evaluate(() => document.fonts.ready);
       const textBounds = await copy.boundingBox();
       const artBounds = await illustration.boundingBox();
-      if (width === 1440) {
-        assert.ok(artBounds.x >= textBounds.x + textBounds.width);
-      } else {
-        assert.equal(artBounds.x, textBounds.x);
-        assert.ok(artBounds.y >= textBounds.y + textBounds.height);
-      }
-      const releasePath = page.getByRole("list", {
-        name: "Example run from issue to release",
+      assert.ok(artBounds.y >= textBounds.y + textBounds.height);
+      assert.ok(Math.abs(artBounds.x + artBounds.width / 2 - width / 2) < 1);
+      const key = page.getByRole("list", {
+        name: "Bugsnitch architecture",
       });
-      await releasePath.getByText("Verified build", { exact: true }).waitFor();
-      assert.equal(await releasePath.getByRole("listitem").count(), 4);
+      assert.deepEqual(await key.locator("strong").allTextContents(), [
+        "React dashboard",
+        "Rust service",
+        "Go runner",
+      ]);
+      const labels = await key.getByRole("listitem").all();
+      assert.equal(labels.length, 3);
+      let bottom = artBounds.y + artBounds.height;
+      for (const [index, label] of labels.entries()) {
+        const bounds = await label.boundingBox();
+        assert.ok(bounds.y >= bottom);
+        if (width >= 768) {
+          const center = artBounds.x + ((index + 0.5) * artBounds.width) / 3;
+          assert.ok(Math.abs(bounds.x + bounds.width / 2 - center) < 1);
+        } else {
+          bottom = bounds.y + bounds.height;
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        width,
+      );
     }
   });
   await t.test(
@@ -869,8 +881,16 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         );
 
         const pageY = await page.evaluate(() => scrollY);
-        if (width === 360) await stage("Build").tap();
-        else await stage("Build").click();
+        if (width === 360) {
+          await stage("Build").tap();
+          const autoplay = showcase.getByRole("switch", { name: "Autoplay" });
+          assert.equal(await autoplay.isChecked(), false);
+          await autoplay.tap();
+          await showcase.locator(".walkthrough[data-playing]").waitFor();
+          assert.equal(await autoplay.isChecked(), true);
+        } else {
+          await stage("Build").click();
+        }
         await expectStep("Build", "invite-runner");
         await stage("Approve").click();
         await expectStep("Approve", "invite-review");
@@ -1095,6 +1115,63 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         await page.clock.runFor(7050);
         await expectCurrent(name);
       }
+    },
+  );
+  await t.test(
+    "only deliberate horizontal swipes navigate the factory run and pause autoplay",
+    async (t) => {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        reducedMotion: "no-preference",
+      });
+      t.after(() => page.close());
+      await page.goto(origin + "/#showcase");
+      const tour = page.getByRole("region", { name: "Inside a factory run" });
+      const autoplay = tour.getByRole("switch", { name: "Autoplay" });
+      await tour.locator(".walkthrough[data-playing]").waitFor();
+      const session = await page.context().newCDPSession(page);
+      const swipe = async (dx, dy) => {
+        const box = await tour.locator(".walkthrough-scenes").boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        for (const fraction of [0, 0.5, 1]) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: fraction === 0 ? "touchStart" : "touchMove",
+            touchPoints: [{ x: x + dx * fraction, y: y + dy * fraction }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      };
+      const expectStage = async (name, playing) => {
+        const stage = tour.getByRole("button", { name, exact: true });
+        assert.equal(await stage.getAttribute("aria-current"), "step");
+        assert.equal(
+          await tour.getByRole("article").getAttribute("id"),
+          await stage.getAttribute("aria-controls"),
+        );
+        assert.equal(await autoplay.isChecked(), playing);
+      };
+
+      await expectStage("Plan", true);
+      await swipe(-24, 2);
+      await expectStage("Plan", true);
+      await swipe(-130, 6);
+      await expectStage("Build", false);
+      await swipe(130, -6);
+      await expectStage("Plan", false);
+
+      // Chromium can suppress a tap immediately after a synthetic swipe.
+      // Resume by keyboard and confirm playback before testing vertical scroll.
+      await autoplay.press("Space");
+      await expectStage("Plan", true);
+      await tour.locator(".walkthrough[data-playing]").waitFor();
+      await swipe(-72, 160);
+      await expectStage("Plan", true);
     },
   );
   await t.test(

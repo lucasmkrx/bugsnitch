@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600" fill="none" stroke="#25221d" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round">
+  <title>A reviewer inspecting the proposed change</title>
+  <defs>
+    <pattern id="hatch" width="5.5" height="8" patternUnits="userSpaceOnUse">
+      <rect width="5.5" height="8" fill="#d7d2c9" stroke="none"/>
+      <path d="M-1 9.45 6.5-1.45" stroke="#8c867c" stroke-width=".82"/>
+    </pattern>
+    <pattern id="shade" width="5.5" height="7" patternUnits="userSpaceOnUse">
+      <path d="M-1 8.28 6.5-1.28" stroke="#8c867c" stroke-width=".85"/>
+    </pattern>
+    <linearGradient id="top" x1=".1" y1=".1" x2=".9" y2=".92">
+      <stop stop-color="#fffef9"/>
+      <stop offset="1" stop-color="#eee9e0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#d6d2ca"/>
+      <stop offset=".045" stop-color="#eee9df"/>
+      <stop offset=".435" stop-color="#eee9df"/>
+      <stop offset=".5" stop-color="#d0cac0"/>
+      <stop offset=".55" stop-color="#ccc6bb"/>
+    </linearGradient>
+    <path id="slab" d="M64 165 185 106Q200 99 215 106L336 165Q355 174 336 183L215 242Q200 249 185 242L64 183Q45 174 64 165Z"/>
+    <clipPath id="lens">
+      <circle cx="247" cy="130" r="38.5"/>
+    </clipPath>
+  </defs>
+
+  <!-- Copper traces and drafting guides. -->
+  <g stroke="#9c968d" stroke-width="1.1">
+    <path d="M20 192 55 175M380 192 345 175M97 222 75 233V252M303 222 325 233V252"/>
+    <path stroke-dasharray="4 6" d="M75 253 143 286M325 253 257 286M20 203 55 186M380 203 345 186M79 55V145M321 55V145"/>
+    <g fill="#fffcf6">
+      <circle cx="75" cy="252" r="3.6"/>
+      <circle cx="325" cy="252" r="3.6"/>
+    </g>
+  </g>
+  <g stroke="#d40000" stroke-width="3.7">
+    <path d="M23 104V129L42 138V154L76 170M377 104V129L358 138V154L324 170"/>
+    <g fill="#fffcf6">
+      <circle cx="23" cy="104" r="6"/>
+      <circle cx="377" cy="104" r="6"/>
+      <circle cx="42" cy="154" r="4.6"/>
+      <circle cx="358" cy="154" r="4.6"/>
+    </g>
+  </g>
+
+  <!-- Runner chassis. -->
+  <g stroke="none">
+    <use href="#slab" y="46" x="19" fill="url(#shade)"/>
+    <use href="#slab" y="39" x="5" fill="#38342f"/>
+  </g>
+  <path d="M54.5 174V205Q54.5 210 64 214L185 273Q200 280 215 273L336 214Q345.5 210 345.5 205V174Z" fill="url(#edge)"/>
+  <path fill="url(#hatch)" stroke="none" d="M209 246V274L335 213Q344 209 344 204V177Z"/>
+  <use href="#slab" fill="url(#top)"/>
+  <g transform="matrix(1 .488 0 1 76 205)" stroke="none">
+    <g fill="#d40000">
+      <circle r="4.4"/>
+      <circle cx="14" r="4.4"/>
+      <circle cx="28" r="4.4"/>
+    </g>
+    <rect x="58" y="-2.4" width="42" height="4.8" rx="2.4" fill="#25221d"/>
+  </g>
+
+  <!-- The reviewer’s clipboard and a two-line code change. -->
+  <path d="M120 208 268 139 323 166 176 237Z" stroke="none" fill="url(#shade)"/>
+  <path d="M122 211 270 142 296 155 148 224Z" stroke="none" fill="#36332d"/>
+  <g transform="matrix(1 -.425 .09 1 110 78)">
+    <path d="M5 138-6 128Q-9 125-9 118V1Q-9-8 0-8H130Q136-8 141-3L148 5V135Z" fill="url(#hatch)"/>
+    <rect width="150" height="139" rx="8" fill="#c8c2b8"/>
+    <rect x="7" y="8" width="136" height="124" rx="4" fill="#fffcf6"/>
+    <path d="M39 21H113V9H39Z" fill="#d2ccc1" stroke="none"/>
+    <path d="M48-6H61A14 14 0 0 1 89-6H102Q111-6 111 2V15H39V2Q39-6 48-6Z" fill="#f8f6ef"/>
+    <circle cx="75" cy="-6" r="5" fill="#25221d"/>
+    <path d="M47 8H103" stroke="#888276" stroke-width="2.5"/>
+    <path d="M25 28 18 34 25 40M41 28 48 34 41 40M36 26 30 42" stroke-width="3.3"/>
+    <path d="M59 34H113" stroke-width="4.5"/>
+    <path d="M19 51H79M87 51H129" stroke="#888276" stroke-width="3.2"/>
+    <g stroke="none">
+      <path d="M14 60H136V79H14Z" fill="#f9d8cc"/>
+      <path d="M14 81H136V100H14Z" fill="#d0eadd"/>
+    </g>
+    <path d="M21 69.5H30M42 69.5H65M73 69.5H110" stroke="#cf1003" stroke-width="3.5"/>
+    <path d="M21 90.5H30M25.5 86V95M42 90.5H77M85 90.5H119" stroke="#137558" stroke-width="3.5"/>
+    <path d="M19 109H40M48 109H100M19 120H68" stroke-width="3"/>
+  </g>
+
+  <!-- Inspection lens. -->
+  <path d="M240 123 329 186 317 192 241 145Z" fill="url(#shade)" stroke="none"/>
+  <path d="M272 160 297 176 304 163 280 148Z" fill="#eee9df"/>
+  <g transform="translate(296 168) rotate(35)">
+    <rect x="-10" y="-10" width="49" height="22" rx="6" fill="#25221d"/>
+    <rect x="-5" y="-10" width="44" height="18" rx="5" fill="#dc0a00"/>
+    <path d="M3-9V8M10-4H27" stroke-width="1.8"/>
+  </g>
+  <circle cx="242" cy="135" r="45" fill="#25221d"/>
+  <circle cx="247" cy="130" r="46" fill="#f3eee4"/>
+  <g clip-path="url(#lens)">
+    <path d="M208 91H286V169H208Z" fill="#fffcf6" stroke="none"/>
+    <g transform="matrix(1 -.425 .09 1 247 130)">
+      <g stroke="none">
+        <path d="M-44-39H44V-10H-44Z" fill="#f9d8cc"/>
+        <path d="M-44-6H44V23H-44Z" fill="#d0eadd"/>
+      </g>
+      <path d="M-42-24H-8M3-24H37" stroke="#cf1003" stroke-width="5"/>
+      <path d="M-29 8H-13M-21 0V16M0 8H37" stroke="#137558" stroke-width="5"/>
+      <path d="M-42 34H16M28 34H44" stroke-width="4.6"/>
+    </g>
+    <path d="M214 104 257 92 224 163 208 146Z" fill="#fff" stroke="none" opacity=".25"/>
+  </g>
+  <circle cx="247" cy="130" r="38.5"/>
+  <path d="M211 108Q221 91 241 88" stroke="#fff" stroke-width="2.8"/>
+</svg>

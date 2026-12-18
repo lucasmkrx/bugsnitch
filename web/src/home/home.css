@@ -459,6 +459,7 @@ section[id] {
 }
 .showcase h2,
 .factory h2,
+.questions h2,
 .start-layout h2 {
   font-size: clamp(29px, 3vw + 10px, 54px);
   font-weight: 690;
@@ -840,7 +841,8 @@ section[id] {
   margin-bottom: 18px;
   stroke-width: 1.5;
 }
-.factory-grid h3 {
+.factory-grid h3,
+.questions h3 {
   font: 630 clamp(21px, 1.93vw, 27px)/1.17 var(--body-font);
   letter-spacing: -0.03em;
 }
@@ -848,12 +850,40 @@ section[id] {
   flex: 1;
 }
 .factory-grid p,
+.questions p,
 .start-layout p {
   max-width: 49ch;
   margin-top: 12px;
   color: var(--muted);
   font-size: clamp(16px, 1.3vw, 18px);
   line-height: 1.55;
+}
+.questions {
+  display: grid;
+  grid-template-columns: 1fr 1.75fr;
+  gap: clamp(28px, 7vw, 100px);
+  border-top: 1px solid var(--line);
+  padding-block: clamp(32px, 5vw, 72px);
+}
+.questions h2 {
+  text-wrap: balance;
+}
+.questions h3 {
+  scroll-margin-top: 28px;
+  text-wrap: pretty;
+}
+.questions p + h3 {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.questions p {
+  max-width: 68ch;
+}
+.questions a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .start-section {
   background: var(--surface);
@@ -1056,6 +1086,7 @@ section[id] {
   .factory-grid p {
     max-width: 64ch;
   }
+  .questions,
   .start-layout {
     grid-template-columns: 1fr;
   }

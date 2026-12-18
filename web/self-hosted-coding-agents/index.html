@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f4ed" />
+    <link
+      rel="preload"
+      as="font"
+      href="/src/fonts/ibm-plex-sans-latin-variable.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/home/home.css" />
+    <link rel="stylesheet" href="/src/home/guide.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="frame nav-bar guide-nav">
+        <a class="wordmark" href="/" aria-label="Bugsnitch home">
+          <img src="/brand/bugsnitch-logo.svg" alt="" width="48" height="42" />
+          Bugsnitch
+        </a>
+        <a class="button nav-action" href="/app/">
+          Workspace
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </a>
+      </div>
+    </header>
+    <main class="frame guide" id="content">
+      <article>
+        <header>
+          <span class="eyebrow">Developer guide</span>
+          <h1>How to self-host AI coding agent orchestration</h1>
+          <p class="guide-intro">
+            With Bugsnitch, you host the workspace that coordinates GitHub
+            issues, runners, and approvals. A paired Mac applies edits and runs
+            tests in a Git worktree. Model inference still happens at the
+            provider, which receives the selected code and task context.
+          </p>
+        </header>
+        <nav class="guide-contents" aria-labelledby="contents-title">
+          <img
+            src="/src/home/illustrations/architecture.svg"
+            width="1200"
+            height="476"
+            alt=""
+          />
+          <h2 id="contents-title">On this page</h2>
+          <ol>
+            <li><a href="#fit">Decide when to self-host</a></li>
+            <li><a href="#data">Trace the data</a></li>
+            <li><a href="#setup">Set up the workspace</a></li>
+            <li><a href="#trial">Test one issue</a></li>
+          </ol>
+        </nav>
+        <div>
+          <section aria-labelledby="fit">
+            <h2 id="fit">When does a team need orchestration?</h2>
+            <p>
+              Suppose two issues need the same test database and a third only
+              changes a formatter. Declare the database as a shared resource on
+              the first two tickets. Bugsnitch can run the formatter work
+              alongside one database task while the other waits. You can
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/RUNNER.md#execute-a-bounded-local-batch"
+                >limit concurrent tickets and model turns</a
+              >
+              separately.
+            </p>
+            <p>
+              For a single developer reviewing one change at a time, a coding
+              CLI alone may be enough. A shared workspace adds a record of who
+              approved each plan, which revision passed review, and which build
+              the team verified. Bugsnitch is in developer preview. Self-hosting
+              means your team handles updates, backups, and recovery.
+            </p>
+          </section>
+
+          <section aria-labelledby="data">
+            <h2 id="data">What stays on the runner?</h2>
+            <p>
+              The runner keeps the checkout, worktrees, model credentials, and
+              full execution logs. It sends status and selected evidence to the
+              workspace. The owner can also share a candidate diff. The default
+              validator runs as the runner’s OS user, so review the repository
+              and test command before allowing execution.
+            </p>
+            <p>
+              By default, the runner uses Codex with your local sign-in. You can
+              also
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/CODEX.md"
+                >configure an OpenAI API key</a
+              >
+              on the runner. Individual stages such as review can use Claude.
+              All these options require network access. Exclude secrets and
+              unrelated files from the context you share.
+            </p>
+          </section>
+
+          <section aria-labelledby="setup">
+            <h2 id="setup">How do I start a self-hosted workspace?</h2>
+            <p>
+              Clone the
+              <a href="https://github.com/lucasmkrx/bugsnitch"
+                >Bugsnitch repository</a
+              >
+              and copy <code>deploy/example.env</code> to <code>.env</code> at
+              its root. Run <code>openssl rand -hex 32</code> twice. Save one
+              value as <code>POSTGRES_PASSWORD</code> and the other as
+              <code>BUGSNITCH_OWNER_TOKEN</code> in that file. Run
+              <code
+                >docker compose --env-file .env -f deploy/compose.yml up
+                --build</code
+              >
+              to start the service and PostgreSQL. Sign in at
+              <code>http://localhost:8787/app/</code> with the owner token.
+            </p>
+            <p>
+              For team access, follow the
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/OPERATIONS.md#hosted-service"
+                >HTTPS and GitHub App setup</a
+              >. Connect the repository in <strong>Settings</strong>, issue a
+              pairing code in <strong>Devices</strong>, and
+              <a href="/github-issue-automation/">register the Mac’s checkout</a
+              >. Use <code>project-add</code> to specify which files the agent
+              can edit and which command tests its work.
+            </p>
+          </section>
+
+          <section aria-labelledby="trial">
+            <h2 id="trial">How can I evaluate it on one issue?</h2>
+            <p>
+              To try the workflow without provider accounts, run the
+              <a href="/checkout-demo/">scripted checkout demo</a>. For a live
+              trial, choose a bug you can reproduce with a failing test. Keep
+              that test outside the allowed edit scope. Approve a plan with that
+              single issue. On the configured runner, substitute your project ID
+              and run
+              <code>bin/bugsnitch local-run --project PROJECT_ID --limit 1</code
+              >.
+            </p>
+            <p>
+              Check that the original test passes on the candidate and the
+              independent reviewer inspected the same commit. Record the model
+              turns and time spent on corrections. After release,
+              <a href="/deployment-verification/"
+                >repeat the failing action on the deployed build</a
+              >. Compare those results with a similar issue from your usual
+              workflow before adding more runners.
+            </p>
+          </section>
+
+          <nav class="guide-links" aria-label="Self-hosting resources">
+            <a
+              class="button primary"
+              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/RUNNER.md#select-a-project"
+              >Configure a runner <span aria-hidden="true">↗</span></a
+            >
+            <a
+              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/TRIALS.md"
+              >See recorded trial results <span aria-hidden="true">↗</span></a
+            >
+          </nav>
+        </div>
+      </article>
+    </main>
+  </body>
+</html>

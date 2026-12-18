@@ -96,6 +96,18 @@ impl Dashboard {
         Self(files)
     }
 
+    // Bundles without a separate workspace serve the legacy dashboard at /.
+    pub(super) fn public_page(&self, path: &str) -> bool {
+        let directory = path
+            .strip_suffix("/index.html")
+            .or_else(|| path.strip_suffix('/'))
+            .unwrap_or(path);
+        self.0.contains_key("/app/index.html")
+            && directory != "/app"
+            && !directory.starts_with("/app/")
+            && self.0.contains_key(&format!("{directory}/index.html"))
+    }
+
     fn respond(&self, method: Method, uri: &Uri, headers: &HeaderMap) -> Response {
         let Ok(path) = percent_decode_str(uri.path()).decode_utf8() else {
             return StatusCode::NOT_FOUND.into_response();
@@ -110,23 +122,30 @@ impl Dashboard {
             )
                 .into_response();
         }
+        let redirect = |mut to: String| {
+            if let Some(query) = uri.query().filter(|q| !q.is_empty()) {
+                to.push('?');
+                to.push_str(query);
+            }
+            (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response()
+        };
         if path.ends_with("/index.html") && self.0.contains_key(path.as_ref()) {
-            let to = uri
-                .query()
-                .filter(|q| !q.is_empty())
-                .map(|q| format!("./?{q}"))
-                .unwrap_or_else(|| "./".into());
-            return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, to)]).into_response();
+            return redirect("./".into());
+        }
+        if !path.ends_with('/') && self.public_page(&path) {
+            // Keep the redirect relative to the current origin, even behind a proxy.
+            let slug = uri.path().rsplit('/').next().unwrap_or_default();
+            return redirect(format!("./{slug}/"));
         }
         let asset = self.0.get(path.as_ref()).or_else(|| {
-            let directory = path.trim_end_matches('/');
+            let directory = path.strip_suffix('/').unwrap_or(&path);
             self.0.get(&format!("{directory}/index.html")).or_else(|| {
                 if path.rsplit('/').next().unwrap_or("").contains('.') {
                     None
+                } else if let Some(workspace) = self.0.get("/app/index.html") {
+                    path.starts_with("/app/").then_some(workspace)
                 } else {
-                    self.0
-                        .get("/app/index.html")
-                        .or_else(|| self.0.get("/index.html"))
+                    self.0.get("/index.html")
                 }
             })
         });
@@ -314,6 +333,7 @@ mod tests {
     #[tokio::test]
     async fn serves_public_home_and_workspace_from_the_same_bundle() {
         let (root, legacy) = fixture();
+        assert!(!legacy.public_page("/"));
         assert_eq!(
             body(request(&legacy, Method::GET, "/app/", &[])).await,
             "dashboard"
@@ -332,6 +352,7 @@ mod tests {
             ("/", "homepage"),
             ("/app", "dashboard"),
             ("/app/", "dashboard"),
+            ("/app/plans", "dashboard"),
             ("/github-issue-automation/", "public guide"),
         ] {
             let response = request(&bundle, Method::GET, path, &[]);
@@ -341,6 +362,23 @@ mod tests {
         let alias = request(&bundle, Method::GET, "/app/index.html?keep=1", &[]);
         assert_eq!(alias.status(), StatusCode::MOVED_PERMANENTLY);
         assert_eq!(alias.headers()[header::LOCATION], "./?keep=1");
+        let guide = request(
+            &bundle,
+            Method::HEAD,
+            "/github-issue-automation?keep=1",
+            &[],
+        );
+        assert_eq!(guide.status(), StatusCode::MOVED_PERMANENTLY);
+        assert_eq!(
+            guide.headers()[header::LOCATION],
+            "./github-issue-automation/?keep=1"
+        );
+        for path in ["/missing", "/missing/", "/app/missing.js"] {
+            assert_eq!(
+                request(&bundle, Method::GET, path, &[]).status(),
+                StatusCode::NOT_FOUND
+            );
+        }
     }
 
     #[tokio::test]

@@ -16,6 +16,52 @@ func TestShutdownImmediatelyAfterListenerAnnouncement(t *testing.T) {
 	fixtureWithWeb(t, t.TempDir())
 }
 
+func TestExternalNavigationOnlyReachesPublicPages(t *testing.T) {
+	dir := t.TempDir()
+	for _, page := range []string{"index.html", "guide/index.html", "app/index.html"} {
+		path := filepath.Join(dir, page)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler := fixtureWithWeb(t, dir).handler
+	for _, tc := range []struct {
+		method, path, mode, dest, origin string
+		want                             int
+	}{
+		{"GET", "/", "navigate", "document", "", 200},
+		{"HEAD", "/guide/", "navigate", "document", "", 200},
+		{"GET", "/guide", "navigate", "document", "", 301},
+		{"GET", "/guide/", "navigate", "document", "https://elsewhere.example", 403},
+		{"GET", "/guide/", "navigate", "iframe", "", 403},
+		{"GET", "/", "cors", "empty", "", 403},
+		{"POST", "/", "navigate", "document", "", 403},
+		{"GET", "/app/", "navigate", "document", "", 403},
+		{"GET", "/api/v1/state", "navigate", "document", "", 403},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		req.Header.Set("Sec-Fetch-Mode", tc.mode)
+		req.Header.Set("Sec-Fetch-Dest", tc.dest)
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != tc.want || (tc.want == 200 && w.Header().Get("X-Robots-Tag") != "") {
+			t.Fatalf("%+v: got %d %v", tc, w.Code, w.Header())
+		}
+	}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/state", nil))
+	if w.Code != http.StatusUnauthorized || w.Header().Get("X-Robots-Tag") != "noindex" {
+		t.Fatalf("state: got %d %v", w.Code, w.Header())
+	}
+}
+
 func TestDashboardServesRegisteredAssetsAndNavigation(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0700); err != nil {

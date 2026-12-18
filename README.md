@@ -2,11 +2,19 @@
 
 # Bugsnitch
 
-Bugsnitch is a software factory for teams that run coding agents on their own machines. Start with a GitHub issue and an approved plan. A registered runner makes the change in a Git worktree, validates the candidate, and sends it for independent review. Your team decides what to publish and can trace a verified fix back to the build its users received.
+Bugsnitch is an open-source software factory for teams that run AI coding agents on their own machines. It turns an approved GitHub issue into a reviewed pull request and tracks whether the fix works on the deployed build.
+
+A macOS runner makes the change in a Git worktree, runs your tests and requests an independent review. You can use Codex for implementation and Claude for review. Your team decides which commit to publish. For a monitored incident, a fresh check ties the result to the deployment your users received.
 
 **Developer preview.** Build the factory from `main` or self-host it with Docker Compose. Hosted pilot access is by invitation. The numbered VS Code extension releases belong to the earlier product. [Self-hosting guide](docs/OPERATIONS.md#hosted-service) · [Changelog](CHANGELOG.md)
 
 [Website](https://bugsnitch.com/) · [Try the checkout demo](#try-it-locally) · [Open a local workspace](#start-the-dashboard) · [Follow an issue through release](#workflows) · [Documentation](#documentation)
+
+## When to use Bugsnitch
+
+- [Coordinate coding agents across machines](https://bugsnitch.com/self-hosted-coding-agents/) when independent tickets can run in parallel but some share resources. Self-host the workspace and keep worktrees and full logs on the runner. Your model provider receives selected task context.
+- [Automate GitHub issues](https://bugsnitch.com/github-issue-automation/) when your team needs an approved plan, a separate reviewer and sign-off tied to the exact pull request revision.
+- [Verify a fix after deployment](https://bugsnitch.com/deployment-verification/) when a passing CI run still leaves a question about what users received. The [checkout walkthrough](https://bugsnitch.com/checkout-demo/) shows what happens when you deploy identical files twice.
 
 ## Try it locally
 

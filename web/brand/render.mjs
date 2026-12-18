@@ -2,6 +2,7 @@
 // Render the browser and social assets from the approved icon and webfont.
 import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { publicPages } from "../src/home/discovery.ts";
 
 const output = new URL("../public/brand/", import.meta.url);
 const icon = await readFile(new URL("bugsnitch-logo.svg", output), "utf8");
@@ -51,24 +52,25 @@ const browser = await chromium.launch(
     ? { executablePath: process.env.BUGSNITCH_TEST_CHROME }
     : { channel: "chrome" },
 );
-try {
-  async function capture(width, height, markup) {
-    const page = await browser.newPage({ viewport: { width, height } });
-    try {
-      await page.setContent(
-        `<!doctype html><style>body{margin:0}</style>${markup}`,
-      );
-      await page.evaluate(() => document.fonts.ready);
-      return await page.screenshot({
-        omitBackground: true,
-        clip: { x: 0, y: 0, width, height },
-      });
-    } finally {
-      await page.close();
-    }
+async function capture(width, height, markup) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  try {
+    await page.setContent(
+      `<!doctype html><style>body{margin:0}</style>${markup}`,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    return await page.screenshot({
+      omitBackground: true,
+      clip: { x: 0, y: 0, width, height },
+    });
+  } finally {
+    await page.close();
   }
-  const scaled = (svg, width, height) =>
-    `<img alt="" width="${width}" height="${height}" src="${dataURL("image/svg+xml", svg)}">`;
+}
+const scaled = (svg, width, height) =>
+  `<img alt="" width="${width}" height="${height}" src="${dataURL("image/svg+xml", svg)}">`;
+
+async function renderSiteAssets() {
   const favicon = tile(397, 88);
   await writeFile(new URL("favicon.svg", output), favicon + "\n");
   const embedded = [];
@@ -114,6 +116,61 @@ try {
      </main>`,
   );
   await writeFile(new URL("social-share.png", output), share);
+}
+
+async function renderGuideCards() {
+  const sans = await readFile(
+    new URL("../src/fonts/ibm-plex-sans-latin-variable.woff2", import.meta.url),
+  );
+  for (const { path, title, illustration } of publicPages) {
+    if (path === "/") continue;
+    const slug = path.slice(1, -1);
+    const demo = slug === "checkout-demo";
+    const graphic = await readFile(
+      new URL(`../src/home/illustrations/${illustration}.svg`, import.meta.url),
+    );
+    const headline = title
+      .split(" | ")[0]
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;");
+    const card = await capture(
+      1200,
+      630,
+      `<style>
+        @font-face {font-family:Mono; src:url(${dataURL("font/woff2", bold)}); font-weight:700}
+        @font-face {font-family:Sans; src:url(${dataURL("font/woff2", sans)}); font-weight:100 700}
+        body {background:#faf9f6; color:#201e1d}
+        main {display:grid; grid-template-columns:560px 540px; align-items:center; height:100vh; padding:0 32px 0 68px}
+        article {display:grid; gap:68px}
+        header {display:flex; align-items:center; gap:16px; color:#d40000; font:700 23px/1.2 Mono; text-transform:uppercase; letter-spacing:.075em}
+        header::before {content:""; width:52px; height:10px; background:
+          radial-gradient(circle at 47px center, currentColor 4px, transparent 4.5px),
+          linear-gradient(currentColor,currentColor) left center / 47px 2px no-repeat}
+        h1 {margin:18px 0 0; font:700 ${demo ? 61 : 71}px/1.06 Sans; letter-spacing:-.04em; text-wrap:balance}
+        figure {display:flex; align-items:center; position:relative; margin:0; height:510px}
+        figure::before {content:""; position:absolute; inset:0; z-index:-1;
+          background:radial-gradient(circle, #49402e42 1.2px, transparent 1.5px) center / 20px 20px;
+          mask-image:radial-gradient(ellipse, black 46%, transparent 75%)}
+        figure img {width:100%}
+      </style>
+      <main>
+        <article>
+          ${scaled(wordmark, 321, 60)}
+          <div>
+            <header>${demo ? "Checkout demo" : "Developer guide"}</header>
+            <h1>${headline}</h1>
+          </div>
+        </article>
+        <figure><img alt="" src="${dataURL("image/svg+xml", graphic)}"></figure>
+      </main>`,
+    );
+    await writeFile(new URL(`${slug}.png`, output), card);
+  }
+}
+
+try {
+  if (!process.argv.includes("--guides-only")) await renderSiteAssets();
+  await renderGuideCards();
 } finally {
   await browser.close();
 }

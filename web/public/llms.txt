@@ -1,25 +1,38 @@
 # Bugsnitch
 
-> Bugsnitch is an autonomous software factory for teams that run coding agents on their own machines. It takes approved GitHub issues through implementation in Git worktrees, independent review, team approval, and verification of the deployed build.
+> Bugsnitch is an open-source software factory for teams that run AI coding agents on their own machines. It takes approved GitHub issues through implementation in Git worktrees, independent review, pull request approval, and verification on the deployed build.
 
-Bugsnitch is in developer preview. The public workspace is a read-only demo with sample data. The GitHub repository contains the current software and documentation for local and self-hosted use. Hosted pilot workspaces are available by invitation.
+Bugsnitch is in developer preview. The current project is on the main branch of lucasmkrx/bugsnitch. Numbered VS Code extension releases describe an earlier product. Run locally or self-host with Docker Compose and PostgreSQL. Hosted pilots are by invitation.
 
 ## Start here
 
-- [Public homepage](https://bugsnitch.com/)
-- [Read-only workspace demo](https://bugsnitch.com/app/)
-- [Expanded plain-text reference](https://bugsnitch.com/llms-full.txt)
-- [Repository README and local quickstart](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/README.md)
-- [Product and issue-to-release workflow](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/PRODUCT.md)
+- [Bugsnitch](https://bugsnitch.com/): Workflow, capabilities, and common questions.
+- [GitHub repository](https://github.com/lucasmkrx/bugsnitch): Source, prerequisites, and quickstart.
+- [Product and setup reference](https://bugsnitch.com/llms-full.txt): Use cases, operating limits, setup, and evidence.
+
+## Developer guides
+
+- [Self-hosted coding agents](https://bugsnitch.com/self-hosted-coding-agents/): When to coordinate runners, what data reaches model providers, and how to trial one issue.
+- [GitHub issue automation](https://bugsnitch.com/github-issue-automation/): From a GitHub Project to a reviewed draft pull request on a paired Mac.
+- [Deployment verification](https://bugsnitch.com/deployment-verification/): How to check the serving build and handle redeployments.
+- [Checkout demo](https://bugsnitch.com/checkout-demo/): Reproduce a shipping bug and verify a scripted repair twice with Chromium.
 
 ## Setup and reference
 
+- [Local setup](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/README.md)
+- [Product workflow](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/PRODUCT.md)
 - [Pair and configure a local runner](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/RUNNER.md)
-- [Use the dashboard](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/DASHBOARD.md)
-- [Run the checkout acceptance demo](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/examples/checkout/README.md)
-- [Self-host and operate a workspace](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/OPERATIONS.md)
-- [Configure GitHub, deployment monitors, and Sentry](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/PROVIDERS.md)
+- [Codex, OpenAI API keys, and Claude stages](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/CODEX.md)
+- [Workspace and read-only local demo](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/DASHBOARD.md)
+- [Self-hosting, backups, and recovery](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/OPERATIONS.md)
+- [GitHub, deployment monitors, and Sentry](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/PROVIDERS.md)
 - [HTTP API reference](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/api/README.md)
+
+## Evaluation
+
+- [Checkout acceptance procedure](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/examples/checkout/README.md)
+- [Implementation trials with live and scripted model turns](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/TRIALS.md)
+- [Factory evaluation methods and controls](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/FACTORY_EVAL.md)
 
 ## Optional
 

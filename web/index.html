@@ -5,61 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#f7f4ed" />
-    <meta
-      name="description"
-      content="Automate GitHub issue delivery with AI coding agents on your own machines. Review fixes, approve pull requests, and verify the deployed build with Bugsnitch."
-    />
-    <title>GitHub Issue Automation with AI Coding Agents | Bugsnitch</title>
-    <link rel="canonical" href="https://bugsnitch.com/" />
-    <link rel="describedby" href="/llms.txt" type="text/plain" />
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "Bugsnitch",
-        "url": "https://bugsnitch.com/",
-        "description": "Automate GitHub issue delivery with AI coding agents on your own machines. Review fixes, approve pull requests, and verify the deployed build with Bugsnitch.",
-        "inLanguage": "en"
-      }
-    </script>
-    <meta property="og:site_name" content="Bugsnitch" />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://bugsnitch.com/" />
-    <meta
-      property="og:title"
-      content="GitHub Issue Automation with AI Coding Agents | Bugsnitch"
-    />
-    <meta
-      property="og:description"
-      content="Automate GitHub issue delivery with AI coding agents on your own machines. Review fixes, approve pull requests, and verify the deployed build with Bugsnitch."
-    />
-    <meta
-      property="og:image"
-      content="https://bugsnitch.com/brand/social-share.png"
-    />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="Black and red bug icon above the Bugsnitch wordmark on a light background."
-    />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta
-      name="twitter:title"
-      content="GitHub Issue Automation with AI Coding Agents | Bugsnitch"
-    />
-    <meta
-      name="twitter:description"
-      content="Automate GitHub issue delivery with AI coding agents on your own machines. Review fixes, approve pull requests, and verify the deployed build with Bugsnitch."
-    />
-    <meta
-      name="twitter:image"
-      content="https://bugsnitch.com/brand/social-share.png"
-    />
-    <meta
-      name="twitter:image:alt"
-      content="Black and red bug icon above the Bugsnitch wordmark on a light background."
+    <link
+      rel="preload"
+      as="font"
+      href="/src/fonts/ibm-plex-sans-latin-variable.woff2"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
@@ -104,6 +55,10 @@
             <div>
               <a href="/github-issue-automation/">GitHub issue automation</a>
               <a href="/deployment-verification/">Deployment verification</a>
+              <a href="/self-hosted-coding-agents/"
+                >Self-hosted coding agents</a
+              >
+              <a href="/checkout-demo/">Checkout demo</a>
               <a href="https://github.com/lucasmkrx/bugsnitch#documentation"
                 >Documentation <span aria-hidden="true">↗</span></a
               >
@@ -131,8 +86,9 @@
           </div>
           <div class="hero-summary">
             <p class="hero-description">
-              AI agents fix GitHub issues on your own machines. You approve the
-              changes, and Bugsnitch verifies the fix in production.
+              Bugsnitch runs AI coding agents on your own machines. Turn GitHub
+              issues into reviewed pull requests and verify each fix on the
+              build your users get.
             </p>
             <div class="hero-actions">
               <a class="button primary" href="#showcase">
@@ -479,10 +435,8 @@
               Set the scope, time limit, and model budget. Your runner can work
               on independent issues in parallel and resume when blockers clear.
             </p>
-            <a
-              class="inline-link"
-              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/RUNNER.md#authorize-unattended-local-work"
-              >Local runner guide <span aria-hidden="true">↗</span></a
+            <a class="inline-link" href="/self-hosted-coding-agents/"
+              >Self-hosting guide <span aria-hidden="true">→</span></a
             >
           </article>
           <article>
@@ -497,10 +451,8 @@
               fix. If the pull request changes after sign-off, the new revision
               needs fresh approval.
             </p>
-            <a
-              class="inline-link"
-              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/INTEGRATION_QUEUE.md"
-              >Review and release guide <span aria-hidden="true">↗</span></a
+            <a class="inline-link" href="/github-issue-automation/"
+              >GitHub issue to pull request <span aria-hidden="true">→</span></a
             >
           </article>
           <article>
@@ -515,13 +467,60 @@
               new check. If the fix stops working, Bugsnitch can reopen the
               incident.
             </p>
-            <a
-              class="inline-link"
-              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/PROVIDERS.md#github-deployment-monitor"
+            <a class="inline-link" href="/deployment-verification/"
               >Deployment verification guide
-              <span aria-hidden="true">↗</span></a
+              <span aria-hidden="true">→</span></a
             >
           </article>
+        </div>
+      </section>
+
+      <section class="questions frame" id="faq" aria-labelledby="faq-title">
+        <header>
+          <h2 id="faq-title">Is Bugsnitch a fit for your team?</h2>
+          <p>
+            Bugsnitch is an open-source software factory in developer preview.
+            You can self-host it with Docker Compose and PostgreSQL. Hosted
+            workspaces are available by invitation.
+          </p>
+        </header>
+        <div>
+          <h3 id="agents">What does Bugsnitch add to Codex or Claude?</h3>
+          <p>
+            If you review one change at a time, a coding CLI may be enough.
+            Bugsnitch coordinates work across GitHub issues and runners. It
+            records who approved the plan, which commit passed review and which
+            deployment passed the behavior check. A runner can use Codex for
+            implementation and Claude for
+            <a
+              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/RUNNER.md#route-a-stage-to-claude"
+              >independent review</a
+            >.
+          </p>
+          <h3 id="local">Does my code stay on my machine?</h3>
+          <p>
+            The macOS runner keeps the checkout, Git worktrees and full logs. It
+            sends selected code and task context to your model provider, even
+            when you
+            <a href="/self-hosted-coding-agents/#data"
+              >host the workspace yourself</a
+            >. The workspace receives status and review evidence.
+          </p>
+          <h3 id="ci">What does deployment verification add to CI?</h3>
+          <p>
+            CI can tell you a commit passed its tests. A
+            <a href="/deployment-verification/#check">deployment check</a>
+            repeats the user action that failed and identifies the build that
+            served it. If you redeploy the same commit, Bugsnitch requires a
+            fresh check for that deployment.
+          </p>
+          <h3 id="trial">Can I try it without a GitHub or model account?</h3>
+          <p>
+            Yes. The <a href="/checkout-demo/">local checkout demo</a>
+            reproduces a $5 shipping charge on a $50 order. A scripted worker
+            fixes the bug, then Chromium tests the checkout across two
+            deployments. You can inspect the tests and rerun them locally.
+          </p>
         </div>
       </section>
 
@@ -564,10 +563,9 @@
                 role="status"
               ></span>
             </div>
-            <a
-              class="inline-link"
-              href="https://github.com/lucasmkrx/bugsnitch#try-it-locally"
-              >View demo prerequisites <span aria-hidden="true">↗</span></a
+            <a class="inline-link" href="/checkout-demo/#repair"
+              >Demo setup and expected results
+              <span aria-hidden="true">→</span></a
             >
           </details>
         </div>
@@ -594,12 +592,15 @@
           <nav class="footer-links" aria-label="Product links">
             <h2>Product</h2>
             <a href="#showcase">Factory run</a>
+            <a href="/checkout-demo/">Checkout demo</a>
+            <a href="#faq">Common questions</a>
             <a href="/app/">Workspace</a>
           </nav>
           <nav class="footer-links" aria-label="Developer links">
             <h2>Developers</h2>
             <a href="/github-issue-automation/">GitHub issue automation</a>
             <a href="/deployment-verification/">Deployment verification</a>
+            <a href="/self-hosted-coding-agents/">Self-hosted coding agents</a>
             <a href="https://github.com/lucasmkrx/bugsnitch"
               >GitHub <span aria-hidden="true">↗</span></a
             >

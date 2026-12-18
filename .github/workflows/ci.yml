@@ -96,6 +96,7 @@ jobs:
               exit 1
             fi
           done
+          python3 deploy/verify-homepage.py --portal http://localhost:8787
           python3 scripts/smoke-pilot.py http://localhost:8787 http://localhost:8788
   macos-runner:
     strategy:

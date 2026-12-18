@@ -1,14 +1,16 @@
 # Bugsnitch product and setup reference
 
-> Bugsnitch is an autonomous software factory in developer preview that runs coding agents on a team's own machines and tracks approved work from a GitHub issue to a verified release.
+> Bugsnitch is an open-source software factory for teams that run AI coding agents on their own machines. A paired macOS runner works on approved GitHub issues in Git worktrees. The team reviews the exact commit and can verify the fix on the deployed build.
 
-## Website and availability
+## When is Bugsnitch useful?
 
-The public site at https://bugsnitch.com/ describes the product and demonstrates an issue-to-release workflow. The workspace at https://bugsnitch.com/app/ is a read-only demo populated with sample data. To work on a real repository, build from the GitHub repository or run a self-hosted workspace. Hosted pilot workspaces are available by invitation.
+Bugsnitch is designed for GitHub teams that need a shared record of what an agent was allowed to change, who approved it, and what happened after deployment. Independent tickets can run in parallel. Declare dependencies and shared resources such as a test database to keep conflicting work apart. A developer handling one small change at a time may need only a coding CLI and the repository's existing checks.
+
+The [official website](https://bugsnitch.com/) describes the developer preview. You can run the service locally, self-host with Docker Compose and PostgreSQL, or join a hosted pilot by invitation. A hosted workspace requires sign-in. A separate local demo uses sample data.
 
 Bugsnitch's current code is on the `main` branch of https://github.com/lucasmkrx/bugsnitch. Numbered VS Code extension releases belong to the earlier product. The current source is licensed under Mozilla Public License 2.0. The name and brand assets have separate trademark terms.
 
-## Follow an issue to a verified release
+## How does a GitHub issue become a verified fix?
 
 1. Register a project for a GitHub repository, choose a GitHub issue, and record the work's acceptance criteria, dependencies, and validation steps. Production incidents can also be promoted to a GitHub issue.
 2. A paired runner claims eligible, approved work. Each attempt uses a Git worktree and a configured edit scope and validator. A separate reviewer inspects the candidate revision and its validation evidence.
@@ -17,13 +19,24 @@ Bugsnitch's current code is on the `main` branch of https://github.com/lucasmkrx
 
 The workspace includes plans, incidents, work status, pull requests, decisions, and devices. Owners manage projects, policies, capacity, and access. Operators can report incidents and inspect pull requests. Approvers can also act on plans, evidence, and decisions within the projects assigned to them.
 
-## Local execution and data boundaries
+See [GitHub issue automation](https://bugsnitch.com/github-issue-automation/) for setup and [deployment verification](https://bugsnitch.com/deployment-verification/) for evidence requirements.
+
+## What runs locally and what leaves the machine?
 
 The paired computer holds the checkout, worktrees, and full execution artifacts. The workspace tracks status, decisions, and bounded evidence. A local turn sends selected task context to its configured model provider. Runner setup, provider credentials, and the permitted project scope are configured on the machine that executes the work.
 
+The default runner uses Codex with a local sign-in. A personal OpenAI API key is another option. Individual stages such as review can use the Claude Messages API. These integrations require network access and provider credentials. Provider usage charges may apply. See [self-hosted coding agents](https://bugsnitch.com/self-hosted-coding-agents/) for the data flow and a one-issue trial.
+
+## What does the checkout example demonstrate?
+
+The [local checkout demo](https://bugsnitch.com/checkout-demo/) starts with a $5 shipping charge on an order that qualifies for free shipping at exactly $50. The test scripts a repair and simulates provider responses. Chromium checks the served checkout across two deployments of identical files. The second deployment requires a fresh check. A simulated recurrence on the active build returns the incident to triage.
+
+This exercise tests workflow and verification behavior. To evaluate model performance, inspect the [implementation trials](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/TRIALS.md) for which turns used a live model, what the validator checked, and where each trial ended.
+
 ## Getting started
 
-- Run `make checkout-acceptance` from the repository root to exercise the bundled checkout example. A scripted worker fixes a free-shipping error at exactly $50, and Chromium verifies behavior on the served build. It uses local provider fixtures and a disposable PostgreSQL database.
+- For a read-only workspace with synthetic records, run `npm --prefix web ci` and `npm --prefix web run demo`, then open `http://127.0.0.1:4174/`. This requires Node.js and npm.
+- Install the prerequisites in the repository README and run `make checkout-acceptance` from the repository root to exercise the bundled checkout with a disposable PostgreSQL database.
 - Run `make dev` to start a local service with PostgreSQL and the dashboard. Open `http://localhost:8787/` for the homepage or `http://localhost:8787/app/` for the workspace. Use the repository README for prerequisites and local sign-in instructions.
 - To connect a real repository, use the runner guide to pair a device, register a checkout, and configure permitted edits and validation. Use the operations guide to self-host the workspace with Docker Compose and PostgreSQL.
 
@@ -32,6 +45,7 @@ The paired computer holds the checkout, worktrees, and full execution artifacts.
 - [Repository and getting started](https://github.com/lucasmkrx/bugsnitch)
 - [Product workflow](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/PRODUCT.md)
 - [Runner guide](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/RUNNER.md)
+- [Model access](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/CODEX.md)
 - [Dashboard guide](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/DASHBOARD.md)
 - [Checkout example](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/examples/checkout/README.md)
 - [Deployment and recovery](https://raw.githubusercontent.com/lucasmkrx/bugsnitch/main/docs/OPERATIONS.md)

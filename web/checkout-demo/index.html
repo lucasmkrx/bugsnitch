@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f4ed" />
+    <link
+      rel="preload"
+      as="font"
+      href="/src/fonts/ibm-plex-sans-latin-variable.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/home/home.css" />
+    <link rel="stylesheet" href="/src/home/guide.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="frame nav-bar guide-nav">
+        <a class="wordmark" href="/" aria-label="Bugsnitch home">
+          <img src="/brand/bugsnitch-logo.svg" alt="" width="48" height="42" />
+          Bugsnitch
+        </a>
+        <a class="button nav-action" href="/app/">
+          Workspace
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </a>
+      </div>
+    </header>
+    <main class="frame guide" id="content">
+      <article>
+        <header>
+          <span class="eyebrow">Checkout demo</span>
+          <h1>Test a bug fix across two deployments</h1>
+          <p class="guide-intro">
+            A checkout promises free shipping on orders of $50 or more. At
+            exactly $50 it charges $5. In this local demo, Bugsnitch runs a
+            scripted repair in a Git worktree. Chromium then checks the fix
+            twice, once for each local deployment.
+          </p>
+        </header>
+        <nav class="guide-contents" aria-labelledby="contents-title">
+          <img
+            src="/src/home/illustrations/review.svg"
+            width="800"
+            height="600"
+            alt=""
+          />
+          <h2 id="contents-title">On this page</h2>
+          <ol>
+            <li><a href="#reproduce">Reproduce the bug</a></li>
+            <li><a href="#repair">Run the repair</a></li>
+            <li><a href="#verify">Check both deployments</a></li>
+          </ol>
+        </nav>
+        <div>
+          <section aria-labelledby="reproduce">
+            <h2 id="reproduce">Reproduce the $5 shipping error</h2>
+            <p>
+              Clone the
+              <a href="https://github.com/lucasmkrx/bugsnitch"
+                >Bugsnitch repository</a
+              >
+              and run <code>node examples/checkout/verify.mjs</code> from its
+              root. This first step needs only Node.js. Expect an assertion
+              error with <code>500 !== 0</code>. The
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/examples/checkout/shipping.mjs"
+                >shipping function</a
+              >
+              waives the fee only when the subtotal exceeds 5,000 cents.
+            </p>
+            <p>
+              The regression test covers $49.99, $50.00 and $50.01. A patch that
+              grants free shipping only at the last two prices passes all three
+              checks. It still charges $5 at $50.02. Run
+              <code>node --test web/tests/checkout-oracle.test.mjs</code> to
+              confirm the
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/web/tests/checkout-oracle.test.mjs"
+                >independent test</a
+              >
+              catches that mistake.
+            </p>
+          </section>
+
+          <section aria-labelledby="repair">
+            <h2 id="repair">Run the repair in a temporary repository</h2>
+            <p>
+              Install the
+              <a href="https://github.com/lucasmkrx/bugsnitch#try-it-locally"
+                >build tools, PostgreSQL and Chromium</a
+              >, then run <code>make checkout-acceptance</code> from the same
+              root. By default the test starts a temporary database. It
+              simulates GitHub and Sentry services locally and scripts the model
+              responses, so you can try the workflow without provider accounts.
+            </p>
+            <p>
+              Bugsnitch groups two browser errors into one incident and opens
+              one test issue. The runner can edit only
+              <code>shipping.mjs</code>. It runs the unchanged regression test
+              and records a separate review of the same commit. Look for the
+              <strong>Browser QA</strong> line in the output. The checkout
+              result should change from “A $5.00 shipping fee was added.” to
+              “Free shipping applied.”
+            </p>
+          </section>
+
+          <section aria-labelledby="verify">
+            <h2 id="verify">Why check the same build twice?</h2>
+            <p>
+              The test deploys identical files twice to a local server. Each
+              deployment has its own ID. The first result belongs to the first
+              deployment, so Bugsnitch marks the second
+              <strong>Verification inconclusive</strong> until Chromium checks
+              it again. A fresh passing check restores
+              <strong>Verified in environment</strong>.
+            </p>
+            <p>
+              On each deployment, the
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/web/tests/checkout-oracle.mjs"
+                >browser verifier</a
+              >
+              checks every whole-cent subtotal from $0 to $1,000 plus seven
+              invalid inputs. It checks the deployment ID, commit and served
+              file hashes before and after the interaction.
+            </p>
+            <p>
+              The
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/internal/incidents/checkout_live_test.go"
+                >acceptance test</a
+              >
+              ends by reporting the bug twice more. A report from the old,
+              broken build leaves the fix verified. A simulated recurrence on
+              the current build returns the incident to
+              <strong>Needs triage</strong> and blocks promotion. Look for
+              <code>PASS: TestCheckoutAcceptance</code> to confirm the test
+              caught the recurrence.
+            </p>
+          </section>
+
+          <nav class="guide-links" aria-label="Checkout demo resources">
+            <a class="button primary" href="/deployment-verification/"
+              >Verify your deployment <span aria-hidden="true">→</span></a
+            >
+            <a
+              href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/PROGRESS.md"
+              >Read the recorded results <span aria-hidden="true">↗</span></a
+            >
+          </nav>
+        </div>
+      </article>
+    </main>
+  </body>
+</html>

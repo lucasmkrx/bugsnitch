@@ -4,16 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f7f4ed" />
-    <title>
-      Automate GitHub Issues with Local AI Coding Agents | Bugsnitch
-    </title>
-    <meta
-      name="description"
-      content="Set up a local coding agent to turn approved GitHub issues into reviewed pull requests. Configure a runner, define validation, and approve the fix before it ships."
-    />
     <link
-      rel="canonical"
-      href="https://bugsnitch.com/github-issue-automation/"
+      rel="preload"
+      as="font"
+      href="/src/fonts/ibm-plex-sans-latin-variable.woff2"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
@@ -66,7 +62,11 @@
           <section aria-labelledby="connect">
             <h2 id="connect">Connect the repository and pair a runner</h2>
             <p>
-              Register a workspace project with its GitHub
+              Start with a
+              <a href="/self-hosted-coding-agents/#setup"
+                >self-hosted workspace</a
+              >
+              or a hosted pilot. Register a project with its GitHub
               <code>owner/repository</code>. In <strong>Devices</strong>,
               generate a pairing code, assign the project to your Mac, and
               register a local checkout whose GitHub origin matches the project.
@@ -106,8 +106,11 @@
               target, the originating device can use <code>local-ship</code> to
               push the reviewed branch and open a draft pull request with local
               GitHub credentials. Check the current commit, target branch,
-              required checks, and approvals before sign-off. A changed pull
-              request revision needs fresh approval.
+              required checks, and approvals before
+              <a
+                href="https://github.com/lucasmkrx/bugsnitch/blob/main/docs/INTEGRATION_QUEUE.md"
+                >sign-off</a
+              >. A changed pull request revision needs fresh approval.
             </p>
             <p>
               After merge, record the target environment and build. For a
@@ -128,10 +131,9 @@
               href="https://github.com/lucasmkrx/bugsnitch#connect-a-macos-runner"
               >Set up a macOS runner <span aria-hidden="true">↗</span></a
             >
-            <a
-              href="https://github.com/lucasmkrx/bugsnitch/blob/main/examples/checkout/README.md"
+            <a href="/checkout-demo/"
               >Run the checkout example locally
-              <span aria-hidden="true">↗</span></a
+              <span aria-hidden="true">→</span></a
             >
           </nav>
         </div>

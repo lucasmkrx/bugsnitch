@@ -630,6 +630,91 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
       );
     }
   });
+  const guides = [
+    ["GitHub issue automation", "/github-issue-automation/", 3],
+    ["Deployment verification", "/deployment-verification/", 3],
+    ["Self-hosted coding agents", "/self-hosted-coding-agents/", 4],
+    ["Checkout demo", "/checkout-demo/", 3],
+  ];
+  await t.test(
+    "public pages are discoverable without JavaScript",
+    async (t) => {
+      const page = await browser.newPage({ javaScriptEnabled: false });
+      t.after(() => page.close());
+      const titles = new Set();
+      const descriptions = new Set();
+      const images = new Set();
+      for (const path of ["/", ...guides.map(([, path]) => path)]) {
+        const url = "https://bugsnitch.com" + path;
+        assert.equal((await page.goto(origin + path)).status(), 200);
+        const meta = (selector) =>
+          page.locator(selector).getAttribute("content");
+        const title = await page.title();
+        const description = await meta('meta[name="description"]');
+        assert.match(title, /Bugsnitch/);
+        assert.ok(description);
+        assert.equal(await page.locator("main h1").count(), 1);
+        assert.equal(
+          await page.locator('link[rel="canonical"]').getAttribute("href"),
+          url,
+        );
+        assert.equal(
+          await page.locator('link[rel="describedby"]').getAttribute("href"),
+          "/llms.txt",
+        );
+        assert.doesNotMatch(
+          await meta('meta[name="robots"]'),
+          /noindex|nosnippet/i,
+        );
+        const schema = JSON.parse(
+          await page
+            .locator('script[type="application/ld+json"]')
+            .textContent(),
+        );
+        assert.equal(schema["@type"], path === "/" ? "WebSite" : "TechArticle");
+        assert.equal(
+          schema.about.codeRepository,
+          "https://github.com/lucasmkrx/bugsnitch",
+        );
+        assert.equal(schema.url, url);
+        assert.equal(schema.description, description);
+        assert.equal(await meta('meta[property="og:url"]'), url);
+        assert.equal(await meta('meta[property="og:title"]'), title);
+        assert.equal(
+          await meta('meta[property="og:description"]'),
+          description,
+        );
+        assert.equal(await meta('meta[property="og:image"]'), schema.image);
+        assert.equal(await meta('meta[name="twitter:image"]'), schema.image);
+        const card = new URL(schema.image);
+        assert.equal(card.origin, "https://bugsnitch.com");
+        const png = await page.request.get(origin + card.pathname);
+        assert.equal(png.headers()["content-type"], "image/png");
+        const bytes = await png.body();
+        assert.deepEqual(
+          [bytes.readUInt32BE(16), bytes.readUInt32BE(20)],
+          [1200, 630],
+        );
+        titles.add(title);
+        descriptions.add(description);
+        images.add(schema.image);
+      }
+      for (const values of [titles, descriptions, images]) {
+        assert.equal(values.size, guides.length + 1);
+      }
+      await page.goto(origin + "/app/");
+      assert.equal(
+        await page.locator('meta[name="robots"]').getAttribute("content"),
+        "noindex",
+      );
+      assert.equal(
+        await page
+          .locator('link[rel="canonical"], meta[property="og:url"]')
+          .count(),
+        0,
+      );
+    },
+  );
   await t.test(
     "public navigation opens the guides and their section links",
     async (t) => {
@@ -642,22 +727,19 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
         const navigation = page.getByRole("navigation", {
           name: "Main navigation",
         });
-        for (const [name, path] of [
-          ["GitHub issue automation", "/github-issue-automation/"],
-          ["Deployment verification", "/deployment-verification/"],
-        ]) {
+        for (const [name, path, sections] of guides) {
           await page.goto(origin);
           if (width === 360) {
             assert.equal(await navigation.isVisible(), false);
             await menu.click();
           }
-          const guides = navigation.getByText("Guides", { exact: true });
-          await guides.click();
+          const toggle = navigation.getByText("Guides", { exact: true });
+          await toggle.click();
           const guide = navigation.getByRole("link", { name });
           await guide.waitFor();
           await page.keyboard.press("Escape");
           assert.equal(await guide.isVisible(), false);
-          await guides.press("Enter");
+          await toggle.press("Enter");
           await guide.click();
           assert.equal(new URL(page.url()).pathname, path);
           await page
@@ -667,7 +749,7 @@ test("desktop and mobile approval, stale state, replay and owner navigation", as
             name: "On this page",
           });
           const links = contents.getByRole("link");
-          assert.equal(await links.count(), 3);
+          assert.equal(await links.count(), sections);
           for (const link of await links.all()) {
             const id = await link.getAttribute("href");
             await link.click();

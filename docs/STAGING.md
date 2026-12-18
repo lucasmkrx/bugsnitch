@@ -17,7 +17,7 @@ python3 -B scripts/factory-stage.py serve --build-root "$release" --output "$out
 
 The supervisor checks the copied release against the original file hashes. Each instance serves a separate activation identifier at `/stage-identity.json`. The supervisor runs `scripts/smoke-pilot.py` against the two new instances. It creates one fixture project on each, verifies that each instance rejects the other owner's credentials and session, and checks that their project lists remain separate.
 
-A separate observer process receives no owner, database, GitHub or cloud credentials in its environment. It checks the local release files, readiness, activation identities and served page hashes before and after both browser journeys. Chrome exercises both guides, their links and images, horizontal fit, anonymous state denial and the signed-out workspace at widths of 1440 and 360 pixels. A failed check stops staging. The observer reports owner isolation as a result supplied by the supervisor.
+A separate observer process receives no owner, database, GitHub or cloud credentials in its environment. It checks the local release files, readiness, activation identities and served page hashes before and after both browser journeys. Chrome exercises the GitHub issue automation and deployment verification guides, their links and images, horizontal fit, anonymous state denial and the signed-out workspace at widths of 1440 and 360 pixels. A failed check stops staging. The observer reports owner isolation as a result supplied by the supervisor.
 
 ## Keep the instances running
 

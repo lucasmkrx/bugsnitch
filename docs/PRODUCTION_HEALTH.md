@@ -4,7 +4,7 @@
 
 ## What a sample measures
 
-The monitor sends anonymous GET requests to `https://bugsnitch.com` only. It checks that `/readyz` reports ready with protocol 1 and that `/api/v1/state` returns 401. It fingerprints the paths and bytes of the homepage and workspace JavaScript entry modules before and after [the browser probe](../web/tests/portal-probe.mjs). A fresh browser profile exercises both public guides, mobile navigation and the signed-out workspace at 360 and 1440 pixels. The browser receives a temporary home and the executable search path.
+The monitor sends anonymous GET requests to `https://bugsnitch.com` only. It checks that `/readyz` reports ready with protocol 1 and that `/api/v1/state` returns 401. It fingerprints the paths and bytes of the homepage and workspace JavaScript entry modules before and after [the browser probe](../web/tests/portal-probe.mjs). A fresh browser profile exercises the GitHub issue automation and deployment verification guides, mobile navigation and the signed-out workspace at 360 and 1440 pixels. The browser receives a temporary home and the executable search path.
 
 The receipt stores the origin, Unix timestamps, check outcome, check name, a digest of both probe scripts and the client fingerprint when available. It excludes response bodies, screenshots, browser logs and workspace records. The workflow uploads `receipt.json` under `production-health-<run ID>-<attempt>` for 14 days, including failed observations. If startup or the runner fails before a receipt exists, the missing observation counts as a coverage gap.
 

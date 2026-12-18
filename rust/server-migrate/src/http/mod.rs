@@ -198,7 +198,19 @@ async fn protect(State(s): State<Shared>, r: Request, next: Next) -> Response {
         .get_all("sec-fetch-site")
         .iter()
         .any(|v| v.as_bytes() == b"cross-site");
-    let response = if invalid_origin || cross_site {
+    // Following a search result is a cross-site navigation. Only allow it to
+    // a registered public page, never a workspace, API route or mutation.
+    let public_navigation = cross_site
+        && route.is_none()
+        && matches!(*r.method(), Method::GET | Method::HEAD)
+        && r.headers()
+            .get("sec-fetch-mode")
+            .is_some_and(|v| v == "navigate")
+        && r.headers()
+            .get("sec-fetch-dest")
+            .is_some_and(|v| v == "document")
+        && s.dashboard.public_page(path);
+    let response = if invalid_origin || (cross_site && !public_navigation) {
         WebError(StatusCode::FORBIDDEN, "Permission denied".into()).into_response()
     } else if r.method() == Method::POST
         && (email_login || matches!(path, "/api/v1/login" | "/api/v1/device/pair"))
@@ -242,6 +254,10 @@ async fn protect(State(s): State<Shared>, r: Request, next: Next) -> Response {
         HeaderValue::from_static("nosniff"),
     );
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    if route.is_some() {
+        // Only the static dashboard fallback contains indexable pages.
+        h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     const CSP: &str = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
     let policy = if captcha_page {

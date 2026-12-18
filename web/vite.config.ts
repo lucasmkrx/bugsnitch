@@ -1,18 +1,29 @@
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
+import { discoveryTags, publicPages } from "./src/home/discovery.ts";
+
+const entry = (path: string) =>
+  fileURLToPath(new URL(`.${path}index.html`, import.meta.url));
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "bugsnitch-public-pages",
+      transformIndexHtml(_, context) {
+        return discoveryTags(context.path.replace(/index\.html$/, ""));
+      },
+    },
+  ],
   build: {
     rollupOptions: {
       input: {
-        homepage: fileURLToPath(new URL("./index.html", import.meta.url)),
-        issueAutomation: fileURLToPath(
-          new URL("./github-issue-automation/index.html", import.meta.url),
+        ...Object.fromEntries(
+          publicPages.map(({ path }) => [
+            path.slice(1, -1) || "homepage",
+            entry(path),
+          ]),
         ),
-        deploymentVerification: fileURLToPath(
-          new URL("./deployment-verification/index.html", import.meta.url),
-        ),
-        workspace: fileURLToPath(new URL("./app/index.html", import.meta.url)),
+        workspace: entry("/app/"),
       },
     },
   },
